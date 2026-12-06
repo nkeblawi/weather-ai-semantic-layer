@@ -18,6 +18,20 @@ Ingests daily observations from GHCN and ACIS, converts each source to a common 
 
 Values that failed a NOAA quality check (a GHCN QFLAG) are set to NULL during conversion, except values verified as real and listed in the `cleaned.qc_allowlist` table (e.g. SFO's 106°F record high, which NOAA flags as an outlier). `sql/maintenance/qc_flag_cleanup.sql` applies the same rule to rows that were loaded earlier.
 
+### Source outages
+
+The two sources back each other up. ACIS runs a day or two ahead of GHCN, so for recent days the merge uses ACIS until GHCN arrives, then GHCN replaces it. The GHCN ingest re-reads the last few months of each station's file every night, so days NOAA publishes late are picked up without a backfill.
+
+This was tested by a real outage. From 2026-11-17 to about 2026-12-01, NOAA stopped updating GHCN-Daily while NCEI moved its data to the cloud. What happened:
+
+- The nightly GHCN ingest kept succeeding on the unchanged files, with no failures and no bad rows.
+
+- ACIS kept the 39 US stations current in the app throughout.
+
+- The ingest-health dashboard showed the stall, and NOAA's own files confirmed the cause was upstream.
+
+- When NOAA resumed, the nightly ingest filled the whole gap with no backfill or manual step. Every TMAX, TMIN and PRCP row from Nov 1 to Dec 1 now comes from GHCN, none was left on ACIS, and `analytics.observations` matched `obs_merged` on all 1,444 station-days checked.
+
 ## Places
 
 `places/`
