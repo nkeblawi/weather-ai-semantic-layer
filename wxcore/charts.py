@@ -34,7 +34,9 @@ METRIC_COLORS = {
 
 # Fallbacks for a second line of the same metric (another station): contrast
 PALETTE = ["#F2A541", "#8E7DBE", "#17A398", "#E4572E", "#87CEEB"]
-ABOVE, BELOW = "#E4572E", "#2E86DE"  # anomaly bars: warmer/wetter vs cooler/drier
+ABOVE, BELOW = "#E4572E", "#2E86DE"  # anomaly bars: warmer vs cooler
+WETTER, DRIER = "#2E86DE", "#B5651D"  # anomaly bars for rain and snow: blue reads as wet
+WET_METRICS = {"PRCP", "SNOW", "SNWD"}
 NORMAL_GRAY = "#8C8C8C"
 HEIGHT = 320
 
@@ -180,7 +182,9 @@ def _x(chart: dict, df: pd.DataFrame):
         return alt.X(
             "x:T", title=None, scale=alt.Scale(type="utc"), axis=alt.Axis(format="%b")
         )
-    monthly_bars = chart["unit"] == "month" and _bars(chart)
+    monthly_bars = chart["unit"] == "month" and (
+        _bars(chart) or chart["kind"] == "anomaly"
+    )
     if chart["kind"] == "climatology" or monthly_bars:
         order = df.sort_values("x")["label"].drop_duplicates().tolist()
         return alt.X(
@@ -230,24 +234,35 @@ def _tooltip(chart: dict, extra: list[str] | None = None) -> list:
     ]
 
 
-def _trend_layers(chart: dict, field: str) -> list:
-    """A dashed least-squares line per series that asked for a trend."""
+def _trend_layers(chart: dict, field: str, x) -> list:
+    """
+    A dashed least-squares line per series that asked for a trend, on the
+    chart's own x axis: on a month-name axis a date x would take the axis
+    over and crowd the bars into one corner.
+    """
+    names_axis = getattr(x, "shorthand", None) == "label:N"
+    labels = {p["x"]: p["label"] for s in chart["series"] for p in s["points"]}
     rows = []
     for s in chart["series"]:
         t = s.get("trend")
         if t:
-            label = f"{s['name']} trend ({t['per_decade']:+} {chart['units']}/decade)"
-            rows += [
-                {"x": t["start"]["x"], field: t["start"]["value"], "trend": label},
-                {"x": t["end"]["x"], field: t["end"]["value"], "trend": label},
-            ]
+            name = f"{s['name']} trend ({t['per_decade']:+} {chart['units']}/decade)"
+            for end in (t["start"], t["end"]):
+                rows.append(
+                    {
+                        "x": end["x"],
+                        "label": labels.get(end["x"]),
+                        field: end["value"],
+                        "trend": name,
+                    }
+                )
     if not rows:
         return []
     return [
         alt.Chart(pd.DataFrame(rows))
         .mark_line(strokeDash=[2, 3], strokeWidth=2, color="#888888")
         .encode(
-            x=alt.X("x:T", scale=alt.Scale(type="utc")),
+            x=x if names_axis else alt.X("x:T", scale=alt.Scale(type="utc")),
             y=f"{field}:Q",
             detail="trend:N",
             tooltip=[alt.Tooltip("trend:N", title="Trend")],
@@ -350,7 +365,7 @@ def time_series_chart(chart: dict) -> alt.Chart:
                 **fade(0.15),
             ),
         )
-    layers += _trend_layers(chart, "value")
+    layers += _trend_layers(chart, "value", x)
     return (
         alt.layer(*layers).resolve_legend(color="independent").properties(height=HEIGHT)
     )
@@ -421,7 +436,7 @@ def normals_overlay_chart(chart: dict) -> alt.Chart:
             opacity=fade(1.0),
         )
         layers.append(values.add_params(hidden) if several else values)
-    layers += _trend_layers(chart, "value")
+    layers += _trend_layers(chart, "value", x)
     return (
         alt.layer(*layers).resolve_legend(color="independent").properties(height=HEIGHT)
     )
@@ -445,6 +460,15 @@ def anomaly_chart(chart: dict) -> alt.Chart:
     ]
     y = alt.Y("anomaly:Q", title=f"Departure ({chart['units']})")
     if len(chart["series"]) == 1:
+        # wetter than normal is blue, not the red of warmer than normal;
+        # more heating degree days than normal means colder, so blue too
+        metric = chart["series"][0].get("metric")
+        if metric in WET_METRICS:
+            above, below = WETTER, DRIER
+        elif metric == "HDD":
+            above, below = BELOW, ABOVE
+        else:
+            above, below = ABOVE, BELOW
         marks = (
             alt.Chart(df)
             .mark_bar()
@@ -452,7 +476,7 @@ def anomaly_chart(chart: dict) -> alt.Chart:
                 x=x,
                 y=y,
                 color=alt.condition(
-                    "datum.anomaly >= 0", alt.value(ABOVE), alt.value(BELOW)
+                    "datum.anomaly >= 0", alt.value(above), alt.value(below)
                 ),
                 tooltip=tooltip,
             )
@@ -480,7 +504,7 @@ def anomaly_chart(chart: dict) -> alt.Chart:
             **({"xOffset": "series:N"} if name_axis else {}),
         ).add_params(hidden)
     zero = alt.Chart(pd.DataFrame({"y": [0]})).mark_rule(strokeWidth=1).encode(y="y:Q")
-    return alt.layer(marks, zero, *_trend_layers(chart, "anomaly")).properties(
+    return alt.layer(marks, zero, *_trend_layers(chart, "anomaly", x)).properties(
         height=HEIGHT
     )
 
@@ -614,7 +638,7 @@ def difference_chart(chart: dict) -> alt.Chart:
         )
     )
     zero = alt.Chart(pd.DataFrame({"y": [0]})).mark_rule(strokeWidth=1).encode(y="y:Q")
-    return alt.layer(zero, line, *_trend_layers(chart, "value")).properties(
+    return alt.layer(zero, line, *_trend_layers(chart, "value", x)).properties(
         height=HEIGHT
     )
 
