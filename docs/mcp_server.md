@@ -52,9 +52,9 @@ All settings come from the environment or `.env`. The server checks them at star
 | --- | --- | --- |
 | `WX_CATALOG` | required | `weather_dev` or `weather` (prod) |
 | `DATABRICKS_SERVER`, `DATABRICKS_HTTP`, `DATABRICKS_CLIENT`, `DATABRICKS_SECRET` | required | the warehouse and its service principal; checked by name only |
-| `WX_MCP_USER_PER_MINUTE` | 6 | calls per user per minute |
-| `WX_MCP_USER_PER_DAY` | 50 | calls per user per day |
-| `WX_MCP_TOTAL_PER_DAY` | 500 | calls per day from everyone, to protect the warehouse quota the app and ingest jobs share |
+| `WX_MCP_USER_PER_MINUTE` | 10 | calls per user per minute |
+| `WX_MCP_USER_PER_DAY` | 100 | calls per user per day |
+| `WX_MCP_TOTAL_PER_DAY` | 1000 | calls per day from everyone, to protect the warehouse quota the app and ingest jobs share |
 | `WX_MCP_BLOCKLIST` | off | a file of users refused every call, one per line; reread when it changes |
 | `WX_MCP_ISSUER`, `WX_MCP_RESOURCE` | off | sign-in: set both or neither (see below) |
 | `WX_MCP_HOST` | `127.0.0.1` | where the server listens; the Docker image sets `0.0.0.0` |
