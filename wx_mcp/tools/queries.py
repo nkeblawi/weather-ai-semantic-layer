@@ -15,6 +15,7 @@ from wx_mcp.helpers import (
     _warehouse,
 )
 from wxcore import answers, db, tools
+from wxcore.dates import ALL_TIME_START
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -41,6 +42,11 @@ def _answer(tool, args: dict) -> dict:
         if days := db.matching_days(conn, query, result):
             result = {**result, "matching_days": days}
         payload = answers.build_answer_payload(query, result, stations)
+        # a whole-record answer says when the record starts, e.g. "since 1941"
+        if query.get("start_date") == ALL_TIME_START:
+            payload["record_start"] = db.record_start(
+                conn, query["station_id"], query["metric"]
+            )
     steps = [RECENT_HINT] * _recent([query]) + [TIES_HINT] * bool(
         payload.get("rows_truncated")
     )

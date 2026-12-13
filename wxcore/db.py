@@ -28,6 +28,7 @@ from wxcore.dates import (
     season_months,
     smooth_day_of_year,
 )
+from wxcore.validation import METRICS
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -629,6 +630,24 @@ def list_home_locations(conn) -> dict[str, str]:
         code: f"{place_label(city, state)} ({code})"
         for _, _, code, city, state in list_coded_stations(conn)
     }
+
+
+def record_start(conn, station_id: str, metric: str) -> str | None:
+    """
+    The first date the station observed this metric, e.g. "1941-09-01": where
+    a whole-record answer starts (records start at different dates per metric).
+    """
+    # the metric becomes a column name, so only known metrics get in
+    if metric not in METRICS:
+        return None
+    with conn.cursor() as cur:
+        cur.execute(
+            f"SELECT min(obs_date) FROM {catalog()}.analytics.observations "
+            f"WHERE station_id = :station_id AND {metric} IS NOT NULL",
+            parameters={"station_id": station_id},
+        )
+        first = cur.fetchone()[0]
+    return str(first) if first else None  # a date prints as YYYY-MM-DD
 
 
 def call_answer_query(conn, entry: dict):
