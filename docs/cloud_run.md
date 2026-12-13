@@ -68,7 +68,7 @@ From the repo root:
 .cicd/deploy_mcp_cloud_run.sh --dry-run  # show what it would do, change nothing
 ```
 
-The script builds the image for linux/amd64, pushes it tagged with the git commit (and `latest`), and deploys it with these settings:
+The script builds the image for linux/amd64 from scratch (the latest base image, no cached steps, so each deploy brings in Debian's current security fixes), pushes it tagged with the git commit (and `latest`), and deploys it with these settings:
 
 - **Size and scaling:** `--memory=1Gi --cpu=1 --min-instances=0 --max-instances=1`. A soak test (2026-12-13) put the stateless server at about 300-350 MB after 100 chart calls, with no memory held between calls.
 
