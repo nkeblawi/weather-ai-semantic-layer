@@ -57,7 +57,6 @@ Past weather observations (temperature, rain, snow, wind) at stations in the US 
 )
 
 
-
 def build(settings: config.Settings | None = None) -> MCPServer:
     """The server with its tools; with settings.issuer, every request needs a valid sign-in token."""
     sign_in = {}
@@ -90,7 +89,9 @@ def allowed_requests(settings: config.Settings) -> TransportSecuritySettings:
         hosts.append(public.netloc)
         origins.append(f"{public.scheme}://{public.netloc}")
     return TransportSecuritySettings(
-        enable_dns_rebinding_protection=True, allowed_hosts=hosts, allowed_origins=origins
+        enable_dns_rebinding_protection=True,
+        allowed_hosts=hosts,
+        allowed_origins=origins,
     )
 
 
@@ -128,6 +129,9 @@ def main() -> None:
             host=settings.host,
             port=settings.port,
             transport_security=allowed_requests(settings),
+            # no MCP sessions: each request stands alone, so nothing (like a chart's image) is held
+            # after its reply; the client keeps the conversation, the server never needed it
+            stateless_http=True,
         )
     except KeyboardInterrupt:
         pass  # Ctrl-C: uvicorn has already shut down; skip the traceback
