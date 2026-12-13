@@ -87,6 +87,8 @@ docker run --rm --env-file .env -p 127.0.0.1:8000:8000 weather-mcp
 
 - To use a blocklist, mount the file and point `WX_MCP_BLOCKLIST` at its path inside the container, for example `-v "$PWD/blocklist.txt:/srv/blocklist.txt:ro" -e WX_MCP_BLOCKLIST=/srv/blocklist.txt`.
 
+- The hosted server runs this image on Google Cloud Run; setup and deploy steps are in [cloud_run.md](cloud_run.md).
+
 ## Limitations
 
 - **One process.** The chart CSVs (each kept for one hour) and the call counts live in this process's memory. A restart drops them, and a second copy of the server would keep its own, so limits would multiply and CSV links would fail when a request lands on the other copy. Run a single instance until these move to shared storage.
