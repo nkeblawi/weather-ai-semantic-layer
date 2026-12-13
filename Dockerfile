@@ -10,6 +10,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /srv
 
+# Current packaging tools: the base image's pip, setuptools and wheel carry known vulnerabilities
+RUN pip install --no-cache-dir --upgrade pip setuptools wheel
+
 # The server's pins first, so code changes don't reinstall them
 COPY wx_mcp/requirements.txt wx_mcp/requirements.txt
 RUN pip install --no-cache-dir -r wx_mcp/requirements.txt

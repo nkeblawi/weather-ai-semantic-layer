@@ -1,6 +1,6 @@
 # The MCP server's own pins (wxcore's deps stay unpinned in pyproject.toml)
 mcp==2.3.0
-PyJWT[crypto]==2.13.0
+PyJWT[crypto]==2.15.1
 vl-convert-python==1.9.0
 python-dotenv==1.2.2
 httpx==0.28.1
