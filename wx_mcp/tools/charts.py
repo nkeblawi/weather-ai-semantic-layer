@@ -8,7 +8,7 @@ from mcp.server.mcpserver import Image
 from mcp.server.mcpserver.exceptions import ToolError
 from wx_mcp import fields
 from wx_mcp.helpers import RECENT_HINT, TIES_HINT, ToolSet, _checked, _queries, _recent, _warehouse
-from wx_mcp.resources import _csv_link
+from wx_mcp.resources import _csv_link, download_url
 from wxcore import answers, charts, db, series, tools
 from wxcore.validation import PLOT_EXPLICIT
 
@@ -20,7 +20,10 @@ from wxcore.validation import PLOT_EXPLICIT
 PNG_WIDTH = 1080  # the app stretches charts to the page; a PNG needs a width
 CSV_POINTS = 24  # charts with this many points or more get a CSV (the app's button needs more than 24)
 LEGEND_NOTE = "Click a legend item to hide or show it."  # wxcore's note; a PNG has nothing to click
-CSV_HINT = "tell the user the chart's data is available as a CSV if they want it"
+CSV_HINT = (
+    "give the user the csv_links to download the chart's data (each works for an hour); never "
+    "rebuild or retype the data yourself: if you can't pass a link on, say so"
+)
 NO_DATA = (
     "no observations for this station and period: check the period is within the station's record, "
     "or ask the user about a nearby station from lookup_station"
@@ -79,6 +82,8 @@ def _chart(tool, args: dict) -> list:
         if sum(len(s["points"]) for s in c["series"]) >= CSV_POINTS
     ]
     result = {"summaries": series.phrasing_summaries(series_list)}
+    if links:
+        result["csv_links"] = [download_url(link) for link in links]
     # the captions the app shows under a chart, less the one for its clickable legend
     notes = dict.fromkeys(
         note for c in drawn for note in c["notes"] if note != LEGEND_NOTE
@@ -147,8 +152,8 @@ def chart_over_time(
     - trend adds a trend line; against_normal overlay or anomaly compares with the 1991-2020
       normals (or baseline).
     - Returns the chart as a PNG: show it to the user. Describe it from summaries, never guessing
-      at points. A CSV link, when present, is for the user to fetch; don't read it unless they ask
-      for the data.
+      at points. csv_links, when present, are for the user to download: pass them on as given,
+      and never rebuild the data yourself.
     e.g. metric TMAX, grain year, trend true.
     """
     return _chart(tools.chart_over_time, locals())
@@ -176,8 +181,8 @@ def chart_climatology(
     - station_2 / station_3 compare stations, metric_2 adds a metric: one line each (at most 4
       lines: stations x metrics).
     - Returns the chart as a PNG: show it to the user. Describe it from summaries, never guessing
-      at points. A CSV link, when present, is for the user to fetch; don't read it unless they ask
-      for the data.
+      at points. csv_links, when present, are for the user to download: pass them on as given,
+      and never rebuild the data yourself.
     e.g. metric TMAX, metric_2 TMIN, by month, normal true.
     """
     return _chart(tools.chart_climatology, locals())
@@ -207,8 +212,8 @@ def chart_count_days(
     - trend adds a trend line; against_normal compares with the 1991-2020 normals (or baseline).
     - One station only. No period: the whole record.
     - Returns the chart as a PNG: show it to the user. Describe it from summaries, never guessing
-      at points. A CSV link, when present, is for the user to fetch; don't read it unless they ask
-      for the data.
+      at points. csv_links, when present, are for the user to download: pass them on as given,
+      and never rebuild the data yourself.
     e.g. per year, metric TMAX, threshold_operator >=, threshold_value 90, trend true.
     """
     return _chart(tools.chart_count_days, locals())
@@ -231,8 +236,8 @@ def chart_odds(
     - Give a condition or a metric with threshold_operator and threshold_value, not both.
     - One station only. No period: the whole record.
     - Returns the chart as a PNG: show it to the user. Describe it from summaries, never guessing
-      at points. A CSV link, when present, is for the user to fetch; don't read it unless they ask
-      for the data.
+      at points. csv_links, when present, are for the user to download: pass them on as given,
+      and never rebuild the data yourself.
     e.g. by week, condition measurable_snow.
     """
     return _chart(tools.chart_odds, locals())
@@ -260,8 +265,8 @@ def chart_dates_by_year(
       Snowfall is grouped by snow season (July-June): leave half_year blank.
     - trend adds a trend line. One station only. No period: the whole record.
     - Returns the chart as a PNG: show it to the user. Describe it from summaries, never guessing
-      at points. A CSV link, when present, is for the user to fetch; don't read it unless they ask
-      for the data.
+      at points. csv_links, when present, are for the user to download: pass them on as given,
+      and never rebuild the data yourself.
     e.g. which growing_season, trend true.
     """
     return _chart(tools.chart_dates_by_year, locals())
@@ -285,8 +290,8 @@ def chart_histogram(
     - season and stat need per. months keeps only those calendar months.
     - One station only. No period: the whole record.
     - Returns the chart as a PNG: show it to the user. Describe it from summaries, never guessing
-      at points. A CSV link, when present, is for the user to fetch; don't read it unless they ask
-      for the data.
+      at points. csv_links, when present, are for the user to download: pass them on as given,
+      and never rebuild the data yourself.
     e.g. metric TMAX, months [7].
     """
     return _chart(tools.chart_histogram, locals())
@@ -302,8 +307,8 @@ def chart_climate_graph(
     - A period of up to a year; no period: this year to date.
     - One station only. Normals are 1991-2020 unless baseline is given.
     - Returns the chart as a PNG: show it to the user. Describe it from summaries, never guessing
-      at points. A CSV link, when present, is for the user to fetch; don't read it unless they ask
-      for the data.
+      at points. csv_links, when present, are for the user to download: pass them on as given,
+      and never rebuild the data yourself.
     e.g. period {"kind": "absolute_year", "year": 2024}.
     """
     return _chart(tools.chart_climate_graph, locals())
@@ -327,8 +332,8 @@ def chart_running_total(
     - No period: this year (or snow season for SNOW) to date.
     - against_normal adds the normal accumulation (1991-2020, or baseline). One station only.
     - Returns the chart as a PNG: show it to the user. Describe it from summaries, never guessing
-      at points. A CSV link, when present, is for the user to fetch; don't read it unless they ask
-      for the data.
+      at points. csv_links, when present, are for the user to download: pass them on as given,
+      and never rebuild the data yourself.
     e.g. metric SNOW, period {"kind": "snow_season", "year": 2010}, period_2 {"kind": "snow_season", "year": 2025}.
     """
     return _chart(
@@ -363,8 +368,8 @@ def chart_station_difference(
     - Summaries give the gap over the years both stations have: positive means station is higher.
     - No period: the whole record.
     - Returns the chart as a PNG: show it to the user. Describe it from summaries, never guessing
-      at points. A CSV link, when present, is for the user to fetch; don't read it unless they ask
-      for the data.
+      at points. csv_links, when present, are for the user to download: pass them on as given,
+      and never rebuild the data yourself.
     e.g. metric TMAX, grain year, station Reagan's ghcn_id, other_station Dulles's ghcn_id.
     """
     return _chart(tools.chart_station_difference, locals())
@@ -383,8 +388,8 @@ def chart_climograph(
     - precip blank: PRCP. Over the whole record, the period, or with normal on the 1991-2020
       normals (not both normal and a period). One station only.
     - Returns the chart as a PNG: show it to the user. Describe it from summaries, never guessing
-      at points. A CSV link, when present, is for the user to fetch; don't read it unless they ask
-      for the data.
+      at points. csv_links, when present, are for the user to download: pass them on as given,
+      and never rebuild the data yourself.
     e.g. normal true.
     """
     return _chart(

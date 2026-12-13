@@ -10,7 +10,7 @@
 
 - `summarize_days`, `extreme_days`, `count_days`, `record_days`, `calendar_day`, `first_last_date`, `events`, `compare_periods`: single-answer questions
 
-- `chart_over_time`, `chart_climatology`, `chart_count_days`, `chart_odds`, `chart_dates_by_year`, `chart_histogram`, `chart_climate_graph`, `chart_running_total`, `chart_station_difference`, `chart_climograph`, `chart_ranking`: return a PNG of the app's chart and the numbers behind it, plus a link to a CSV resource for charts with 24 or more points
+- `chart_over_time`, `chart_climatology`, `chart_count_days`, `chart_odds`, `chart_dates_by_year`, `chart_histogram`, `chart_climate_graph`, `chart_running_total`, `chart_station_difference`, `chart_climograph`, `chart_ranking`: return a PNG of the app's chart and the numbers behind it, plus, for charts with 24 or more points, the data as a CSV: a `chart://` resource link and a download link (`csv_links`)
 
 The tools are built on `wxcore/tools.py` and `wxcore/defaults.py`, then run through the same validation and `answer_query` call as the app.
 
@@ -21,6 +21,8 @@ A client or user reads these; a model only sees one if it's attached.
 - `wx://stations`: the stations covered, one per line as place (code)
 
 - `chart://{chart_id}/{name}`: a chart's data as CSV, linked from the chart result
+
+The same CSV is also served at `GET /csv/{chart_id}/{name}` for an hour, so a person can download it from clients that can't hand a resource over (claude.ai retyped one instead). The link is built from `WX_MCP_RESOURCE` less its `/mcp`, or `http://localhost:<port>` with sign-in off.
 
 ## Prompts
 
@@ -85,7 +87,9 @@ docker run --rm --env-file .env -p 127.0.0.1:8000:8000 weather-mcp
 
 ## Limitations
 
-- **One process.** The chart CSVs (the last 50 charts, each for one hour) and the call counts live in this process's memory. A restart drops them, and a second copy of the server would keep its own, so limits would multiply and CSV links would fail when a request lands on the other copy. Run a single instance until these move to shared storage.
+- **One process.** The chart CSVs (each kept for one hour) and the call counts live in this process's memory. A restart drops them, and a second copy of the server would keep its own, so limits would multiply and CSV links would fail when a request lands on the other copy. Run a single instance until these move to shared storage.
+
+- **CSV download links need no sign-in.** A browser click carries no token, so `/csv/...` is open to anyone with the link: its id is long and random and it lasts an hour, but anyone you forward it to can download that CSV until then. The data is public weather observations.
 
 - **The warehouse can be slow.** A cold Free Edition warehouse can take a while to answer the first call, and some clients may give up before it does.
 

@@ -43,8 +43,8 @@ Past weather observations (temperature, rain, snow, wind) at stations in the US 
   calling a tool (30°C is 86°F). Charts stay in °F and inches: say so when you show one.
 - Chart tools return a PNG: show it to the user, and describe it only from the summaries or rows. Terminal
   clients may not display images: unless you know the user can see it, don't say "the chart above", and give
-  the file path if your client saved one. Pass on any notes the result gives (they qualify the chart). A CSV
-  link is for the user to download; read it only when they ask for the data.
+  the file path if your client saved one. Pass on any notes the result gives (they qualify the chart). Give
+  the user any csv_links as they are, to download the data; never rebuild or retype the data yourself.
 """.format(
     metrics=", ".join(
         f"{code} {label.lower()}" for code, label in METRIC_LABELS.items()
@@ -91,6 +91,7 @@ def main() -> None:
         sys.exit(f"weather MCP server not started: sign-in: {e}")
     blocklist.configure(settings.blocklist)
     limits.configure(settings)
+    resources.configure(settings)
     usage_log.configure()
     print(
         f"weather MCP server: catalog {db.catalog()}, limits {settings.user_per_minute}/min "

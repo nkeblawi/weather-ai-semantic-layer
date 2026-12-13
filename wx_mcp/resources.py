@@ -1,14 +1,19 @@
 """
 The resources: the stations covered, and each chart's CSV (held in memory for
 the last charts, and read only on request so it costs no tokens until then).
+A chart's CSV is also a download link (GET /csv/<id>/<name>), for clients that
+can't hand a resource to the user.
 """
 
+import logging
 import secrets
 import time
 from collections import OrderedDict
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ResourceError, ToolError
 from mcp_types import ResourceLink
+from starlette.requests import Request
+from starlette.responses import PlainTextResponse, Response
 from wx_mcp.helpers import _warehouse
 from wxcore import charts, db
 
@@ -16,10 +21,60 @@ from wxcore import charts, db
 # Constants
 # ---------------------------------------------------------------------------
 
-CSV_KEEP = 50  # recent charts' CSVs held for fetching
-CSV_TTL_SECONDS = 3600  # and only for an hour: a link isn't a lasting address
-# chart id -> (file name, CSV, when it was made); ids are random and long, so a link can't be guessed
-_csvs: OrderedDict[str, tuple[str, str, float]] = OrderedDict()
+# Charts' CSVs are held for an hour: a link isn't a lasting address. No count cap: the
+# daily call limit (WX_MCP_TOTAL_PER_DAY) bounds how many can pile up in an hour
+CSV_TTL_SECONDS = 3600
+CSV_ROUTE = "/csv/{chart_id}/{name}"
+DEFAULT_BASE = "http://localhost:8000"  # until configure(): tests and no-sign-in runs
+GONE = "This CSV link has expired or doesn't exist. Run the chart again for a new link."
+
+logger = logging.getLogger(__name__)
+
+
+# ---------------------------------------------------------------------------
+# Classes
+# ---------------------------------------------------------------------------
+
+
+class CsvStore:
+    """
+    Charts' CSVs by random id, each for an hour.
+    In memory, so one process; a multi-process host would swap this for shared
+    storage (e.g. S3 with presigned links) behind the same put/get.
+    """
+
+    def __init__(self, ttl: float = CSV_TTL_SECONDS):
+        self.ttl = ttl
+        # chart id -> (file name, CSV, when it was made); ids are long, so a link can't be guessed
+        self._held: OrderedDict[str, tuple[str, str, float]] = OrderedDict()
+
+    def put(self, name: str, csv: str) -> str:
+        chart_id = secrets.token_urlsafe(16)
+        now = time.monotonic()
+        self._held[chart_id] = (name, csv, now)
+        # oldest first: drop the expired ones
+        while self._held and now - next(iter(self._held.values()))[2] > self.ttl:
+            self._held.popitem(last=False)
+        return chart_id
+
+    def get(self, chart_id: str, name: str) -> str | None:
+        held = self._held.get(chart_id)
+        if not held or held[0] != name or time.monotonic() - held[2] > self.ttl:
+            return None
+        return held[1]
+
+    def clear(self) -> None:
+        self._held.clear()
+
+    def __len__(self) -> int:
+        return len(self._held)
+
+    def __contains__(self, chart_id: str) -> bool:
+        return chart_id in self._held
+
+
+CSVS = CsvStore()
+_base_url = DEFAULT_BASE  # where download links point; set by configure()
 
 
 # ---------------------------------------------------------------------------
@@ -27,15 +82,28 @@ _csvs: OrderedDict[str, tuple[str, str, float]] = OrderedDict()
 # ---------------------------------------------------------------------------
 
 
+def configure(settings) -> None:
+    """
+    Download links use the server's public address: the sign-in resource URL
+    less its /mcp (so a tunnel or a path prefix carries over), else localhost.
+    """
+    global _base_url
+    if settings.resource:
+        _base_url = settings.resource.rstrip("/").removesuffix("/mcp")
+    else:
+        _base_url = f"http://localhost:{settings.port}"
+
+
+def download_url(link: ResourceLink) -> str:
+    """The https (or local http) download link for a chart:// CSV link."""
+    chart_id, name = str(link.uri).removeprefix("chart://").split("/", 1)
+    return f"{_base_url}/csv/{chart_id}/{name}"
+
+
 def _csv_link(prefix: str, n: int, chart: dict) -> ResourceLink:
     """Holds the chart's CSV for fetching on request; the link costs a few tokens, the CSV none until read."""
     name = f"{prefix}.csv" if n == 1 else f"{prefix}_{n}.csv"
-    chart_id = secrets.token_urlsafe(16)
-    now = time.monotonic()
-    _csvs[chart_id] = (name, charts.to_csv(chart), now)
-    # oldest first: drop expired ones, then any past the count
-    while _csvs and (len(_csvs) > CSV_KEEP or now - next(iter(_csvs.values()))[2] > CSV_TTL_SECONDS):
-        _csvs.popitem(last=False)
+    chart_id = CSVS.put(name, charts.to_csv(chart))
     return ResourceLink(
         type="resource_link",
         uri=f"chart://{chart_id}/{name}",
@@ -46,15 +114,33 @@ def _csv_link(prefix: str, n: int, chart: dict) -> ResourceLink:
 
 
 def chart_csv(chart_id: str, name: str) -> str:
-    """A chart's data as CSV, held for an hour (the last 50 charts) while the server runs."""
-    held = _csvs.get(chart_id)
-    if not held or held[0] != name or time.monotonic() - held[2] > CSV_TTL_SECONDS:
+    """A chart's data as CSV, held for an hour while the server runs."""
+    csv = CSVS.get(chart_id, name)
+    if csv is None:
         raise ResourceError(
             f"no CSV {name!r} for chart {chart_id!r}: use the link exactly as given (chart_id is the text "
-            "after chart:// up to the next /, name its file name); a CSV lasts an hour, for the 50 most "
-            "recent charts, until the server restarts. Run the chart tool again for a new link"
+            "after chart:// up to the next /, name its file name); a CSV lasts an hour, until the server "
+            "restarts. Run the chart tool again for a new link"
         )
-    return held[1]
+    return csv
+
+
+async def download_csv(request: Request) -> Response:
+    """
+    GET /csv/<id>/<name>: the chart's CSV as a file download. No sign-in (a
+    browser click carries no token): the long random id is the only key, and
+    it lasts an hour.
+    """
+    csv = CSVS.get(request.path_params["chart_id"], request.path_params["name"])
+    headers = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
+    # same 404 for unknown and expired, so a probe learns nothing
+    if csv is None:
+        logger.info("csv download refused")
+        return PlainTextResponse(GONE, status_code=404, headers=headers)
+    logger.info("csv download")
+    name = request.path_params["name"]
+    headers["Content-Disposition"] = f'attachment; filename="{name}"'
+    return Response(csv, media_type="text/csv; charset=utf-8", headers=headers)
 
 
 def stations() -> str:
@@ -69,3 +155,4 @@ def stations() -> str:
 def register(mcp: MCPServer) -> None:
     mcp.resource("chart://{chart_id}/{name}", mime_type="text/csv")(chart_csv)
     mcp.resource("wx://stations", mime_type="text/plain")(stations)
+    mcp.custom_route(CSV_ROUTE, methods=["GET"])(download_csv)
