@@ -26,8 +26,8 @@ REQUIRED = (
 # Env name -> default; tune without a code change
 LIMITS = {
     "WX_MCP_USER_PER_MINUTE": 10,
-    "WX_MCP_USER_PER_DAY": 100,
-    "WX_MCP_TOTAL_PER_DAY": 1000,
+    "WX_MCP_USER_PER_DAY": 200,
+    "WX_MCP_TOTAL_PER_DAY": 2000,
 }
 
 # optional: a file of users refused every call (wx_mcp/access/blocklist.py)
