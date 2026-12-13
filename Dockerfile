@@ -10,6 +10,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /srv
 
+# Debian security fixes newer than the base image, and drop Python's bundled spare pip (never used)
+RUN apt-get update && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/* /usr/local/lib/python3.11/ensurepip/_bundled
+
 # Current packaging tools: the base image's pip, setuptools and wheel carry known vulnerabilities
 RUN pip install --no-cache-dir --upgrade pip setuptools wheel
 
