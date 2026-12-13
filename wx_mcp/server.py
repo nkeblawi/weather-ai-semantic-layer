@@ -69,7 +69,10 @@ def build(settings: config.Settings | None = None) -> MCPServer:
             ),
             "token_verifier": auth.JwtVerifier(settings.issuer, settings.resource),
         }
-    server = MCPServer(name="weather", instructions=INSTRUCTIONS, **sign_in)
+    # subscriptions=False: refuse subscriptions/listen (newer protocol). The server never pushes
+    # events (its tools and resources don't change while it runs), and an open listen stream
+    # would hold each connection, and a Cloud Run instance, for up to the 5-minute request limit
+    server = MCPServer(name="weather", instructions=INSTRUCTIONS, subscriptions=False, **sign_in)
     for module in (queries, charts, resources, prompts):
         module.register(server)
     return server
