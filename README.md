@@ -196,3 +196,5 @@ The core shared by the Streamlit app and the MCP server. It takes structured que
 - **Revised GHCN values aren't picked up.** When NOAA revises a value that is already loaded (or flags it later), the analytics tables keep the old value. `sql/maintenance/qc_flag_cleanup.sql` handles newly flagged values only.
 
 - **No teleconnections.** Teleconnections need to be ingested from different data source(s). This has not been developed and is outside of the current scope. That may change in the future, however.
+
+- **ChatGPT doesn't show MCP charts.** Over the MCP server, ChatGPT gets each chart's PNG but doesn't display it to the user (it may say it did). The numbers and the CSV download link still come through; claude.ai and Claude Code show the chart.
