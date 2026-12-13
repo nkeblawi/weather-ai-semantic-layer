@@ -79,7 +79,9 @@ docker build -t weather-mcp .
 docker run --rm --env-file .env -p 127.0.0.1:8000:8000 weather-mcp
 ```
 
-- Publish the port on `127.0.0.1` as above, not as `-p 8000:8000`. Inside the container the server listens on `0.0.0.0`, which turns off the MCP SDK's automatic DNS-rebinding protection (it only applies to localhost), so the published port is what keeps it local.
+- Publish the port on `127.0.0.1` as above, not as `-p 8000:8000`, so only your machine can reach it.
+
+- `/mcp` only answers requests addressed to the host in `WX_MCP_RESOURCE` or a local name (`localhost`, `127.0.0.1`, `[::1]`), which guards against DNS rebinding. Behind a proxy or tunnel, set `WX_MCP_RESOURCE` to the public URL, or requests addressed to it are refused with 421.
 
 - `--env-file` takes values as written, so don't quote them in `.env`.
 

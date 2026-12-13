@@ -452,11 +452,17 @@ def env_isolation_warning(error_text: str) -> str | None:
     return ENV_ISOLATION_MSG if any(marker in upper for marker in _NO_ACCESS_MARKERS) else None
 
 
-def get_databricks_connection():
+def get_databricks_connection(statement_timeout: int | None = None):
+    """
+    A warehouse connection. statement_timeout (seconds) makes the warehouse
+    itself cancel any query that runs longer, even if the caller has gone.
+    """
+    session = {"STATEMENT_TIMEOUT": str(statement_timeout)} if statement_timeout else None
     return databricks_sql.connect(
         server_hostname=os.environ["DATABRICKS_SERVER"],
         http_path=os.environ["DATABRICKS_HTTP"],
         credentials_provider=_service_principal_credentials,
+        session_configuration=session,
     )
 
 

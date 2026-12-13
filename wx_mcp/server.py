@@ -8,9 +8,11 @@ Run from the repo root: .venv/bin/python -m wx_mcp.server
 
 import sys
 from pathlib import Path
+from urllib.parse import urlparse
 from dotenv import load_dotenv
 from mcp.server import MCPServer
 from mcp.server.auth.settings import AuthSettings
+from mcp.server.transport_security import TransportSecuritySettings
 from wx_mcp import prompts, resources
 from wx_mcp.access import auth, blocklist, limits
 from wx_mcp.access import logger as usage_log
@@ -22,6 +24,9 @@ from wxcore.units import METRIC_LABELS
 # ---------------------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------------------
+
+# Local names the server always answers to, at any port (Host header, and http origins)
+LOCAL_HOSTS = ["127.0.0.1", "localhost", "[::1]"]
 
 # Sent to clients at connect, for their model's prompt: how to run a
 # conversation over these tools (each tool's own rules are in its description)
@@ -71,6 +76,24 @@ def build(settings: config.Settings | None = None) -> MCPServer:
     return server
 
 
+def allowed_requests(settings: config.Settings) -> TransportSecuritySettings:
+    """
+    /mcp answers only requests addressed to this server: its public host (from
+    WX_MCP_RESOURCE) or a local name. Stops DNS rebinding, which the SDK only
+    guards on its own when bound to 127.0.0.1, not 0.0.0.0. A refusal is logged
+    with the Host or Origin it saw.
+    """
+    hosts = [f"{h}:*" for h in LOCAL_HOSTS]
+    origins = [f"http://{h}:*" for h in LOCAL_HOSTS]
+    if settings.resource:
+        public = urlparse(settings.resource)
+        hosts.append(public.netloc)
+        origins.append(f"{public.scheme}://{public.netloc}")
+    return TransportSecuritySettings(
+        enable_dns_rebinding_protection=True, allowed_hosts=hosts, allowed_origins=origins
+    )
+
+
 mcp = build()  # no sign-in: what the tests and MCP Inspector's no-auth runs use
 
 
@@ -100,7 +123,12 @@ def main() -> None:
         f"listening on {settings.host}:{settings.port}"
     )
     try:
-        server.run("streamable-http", host=settings.host, port=settings.port)
+        server.run(
+            "streamable-http",
+            host=settings.host,
+            port=settings.port,
+            transport_security=allowed_requests(settings),
+        )
     except KeyboardInterrupt:
         pass  # Ctrl-C: uvicorn has already shut down; skip the traceback
     print("weather MCP server stopped")

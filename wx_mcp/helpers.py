@@ -36,6 +36,9 @@ DATA_LAG_DAYS = 3  # observations run 1-3 days behind today
 RECENT_HINT = (
     "the last 1-3 days may not be in yet; say the result is through the latest data"
 )
+# The warehouse cancels any query that runs longer: one costly request can't hold it for minutes.
+# Generous enough for a cold warehouse's wake-up (~12 s) plus the slowest charts.
+QUERY_TIMEOUT_SECONDS = 60
 TIES_HINT = "ties pushed more entries into these ranks than the 15 rows shown; say the list is cut off by ties"
 
 
@@ -52,7 +55,7 @@ def _warehouse():
     can name the host); the server log gets it in full.
     """
     try:
-        with db.get_databricks_connection() as conn:
+        with db.get_databricks_connection(QUERY_TIMEOUT_SECONDS) as conn:
             yield conn
     except ToolError:
         raise
@@ -62,6 +65,12 @@ def _warehouse():
             "the weather warehouse didn't respond (it may be starting up); wait a minute and try once more"
         ) from None
     except (sql_exc.Error, DatabricksError) as exc:
+        if "timed out" in str(exc).lower():
+            logger.warning("query stopped at the %s s timeout", QUERY_TIMEOUT_SECONDS)
+            raise ToolError(
+                f"this request took over {QUERY_TIMEOUT_SECONDS} seconds and was stopped; try a shorter "
+                "period or fewer stations, or try once more if the warehouse was starting up"
+            ) from None
         logger.error("warehouse error: %s", exc)
         if message := db.env_isolation_warning(str(exc)):
             raise ToolError(message) from None
