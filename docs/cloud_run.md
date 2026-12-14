@@ -6,11 +6,15 @@ The MCP server (`wx_mcp`) runs on Google Cloud Run as one small container: 1 vCP
 |---|---|
 | Project | `PROJECT_ID` (number `PROJECT_NUMBER`), from `gcloud projects describe PROJECT_ID --format='value(projectNumber)'` |
 | Region | `us-east4` (Ashburn, Virginia) |
-| Service | `weather-mcp` |
+| Service | `weather-mcp-dev` |
+| Catalog | `weather_dev` |
+| Sign-in | WorkOS staging |
 | Image | `us-east4-docker.pkg.dev/PROJECT_ID/weather/weather-mcp` |
-| Public address | `https://weather-mcp-PROJECT_NUMBER.us-east4.run.app/mcp` |
+| Public address | `https://weather-mcp-dev-PROJECT_NUMBER.us-east4.run.app/mcp` |
 
-`PROJECT_ID` and `PROJECT_NUMBER` stand for the real values, which are kept out of this public doc (the public address is built from the project number); the deploy script holds them. Part 1 is done once per project. Part 2, the deploy, is `.cicd/deploy_mcp_cloud_run.sh`, which is kept locally (`.cicd/` is gitignored); its steps are listed in Part 2.
+The deploy script also has a prod environment (`--env prod`: service `weather-mcp`, catalog `weather`); it isn't set up yet.
+
+`PROJECT_ID` and `PROJECT_NUMBER` stand for the real values, which are kept out of this public doc (the address is built from the project number); the deploy script holds them. Part 1 is done once per project, Part 2 once per environment. Part 3, the deploy, is `.cicd/deploy_mcp_cloud_run.sh`, which is kept locally (`.cicd/` is gitignored).
 
 ## Part 1: one-time setup
 
@@ -31,13 +35,15 @@ The MCP server (`wx_mcp`) runs on Google Cloud Run as one small container: 1 vCP
 
    - A budget with a limit on Cloud Run, the service nearly all cost would come from.
 
-   - An alert-only budget on all services for this project at $5-10, with email alerts at 50%, 90% and 100%, to catch anything else (image storage, for example). A budget scoped to all services can only alert, not cap.
+   - An alert-only budget on all services for this project, with email alerts, to catch anything else (the domain, DNS, image scanning and storage).
 
 4. **Enable the services** (Cloud Run, Artifact Registry, Secret Manager):
 
    ```bash
    gcloud services enable run.googleapis.com artifactregistry.googleapis.com secretmanager.googleapis.com
    ```
+
+   Enabling a service costs nothing; only what it stores or runs is billed. Many others are on by default in a new project and can stay on.
 
 5. **Create the image repository** and let Docker push to it:
 
@@ -46,60 +52,81 @@ The MCP server (`wx_mcp`) runs on Google Cloud Run as one small container: 1 vCP
    gcloud auth configure-docker us-east4-docker.pkg.dev
    ```
 
-6. **Store the Databricks client secret** in Secret Manager, read straight from `.env` without printing it, and let Cloud Run's runtime account read it:
+6. **Store the settings shared by both environments** (the Databricks host and the warehouse path) in Secret Manager, read straight from `.env` without printing them:
 
    ```bash
-   grep '^DATABRICKS_SECRET=' .env | cut -d= -f2- | tr -d '"\n' | gcloud secrets create databricks-secret --data-file=-
-   gcloud secrets add-iam-policy-binding databricks-secret --member="serviceAccount:PROJECT_NUMBER-compute@developer.gserviceaccount.com" --role="roles/secretmanager.secretAccessor"
+   for pair in DATABRICKS_SERVER:databricks-server DATABRICKS_HTTP:databricks-http; do grep "^${pair%%:*}=" .env | cut -d= -f2- | tr -d '"\n' | gcloud secrets create "${pair#*:}" --data-file=-; done
    ```
 
-   When the secret changes, add a new version with the same pipe into `gcloud secrets versions add databricks-secret --data-file=-` and deploy again (the service reads `latest` at startup).
+7. **Let Cloud Run read the secrets**, through its runtime account:
 
-7. **Register the address with WorkOS**: in the WorkOS environment named by `WX_MCP_ISSUER` (staging for now), add `https://weather-mcp-PROJECT_NUMBER.us-east4.run.app/mcp` as a Resource Indicator. Without it, claude.ai shows "couldn't finish connecting" and the server only logs 401s.
+   ```bash
+   gcloud projects add-iam-policy-binding PROJECT_ID --member="serviceAccount:PROJECT_NUMBER-compute@developer.gserviceaccount.com" --role="roles/secretmanager.secretAccessor"
+   ```
+
+   This lets every service in the project read every secret in it.
 
 8. **Docker Desktop**: turn on "Use Rosetta for x86_64/amd64 emulation" (Settings, then General). Cloud Run runs x86-64 images only, and Rosetta makes building one on an Apple Silicon Mac fast (under a minute for this image).
 
-## Part 2: deploy
+## Part 2: each environment
+
+Every connection setting comes from Secret Manager; `.env` is for local runs only. The server reads the same variable names in every environment, and only the secret names differ (dev's end in `-dev`, prod's have no suffix):
+
+| Variable the server reads | dev secret | prod secret |
+|---|---|---|
+| `DATABRICKS_SERVER` | `databricks-server` (shared) | `databricks-server` (shared) |
+| `DATABRICKS_HTTP` | `databricks-http` (shared) | `databricks-http` (shared) |
+| `DATABRICKS_CLIENT` | `databricks-client-dev` | `databricks-client` |
+| `DATABRICKS_SECRET` | `databricks-secret-dev` | `databricks-secret` |
+| `WX_MCP_ISSUER` | `wx-mcp-issuer-dev` | `wx-mcp-issuer` |
+
+Only two settings are plain: `WX_CATALOG` and `WX_MCP_RESOURCE` (the public address, so sign-in is on from the first start). The deploy script sets both.
+
+### dev
+
+1. **Store the dev secrets**: `.env` holds the dev values, so copy them across without printing them:
+
+   ```bash
+   for pair in DATABRICKS_CLIENT:databricks-client-dev DATABRICKS_SECRET:databricks-secret-dev WX_MCP_ISSUER:wx-mcp-issuer-dev; do grep "^${pair%%:*}=" .env | cut -d= -f2- | tr -d '"\n' | gcloud secrets create "${pair#*:}" --data-file=-; done
+   ```
+
+2. **Deploy once** (Part 3) to create the service and its address.
+
+3. **Register the address with WorkOS staging**: add `https://weather-mcp-dev-PROJECT_NUMBER.us-east4.run.app/mcp` as a Resource Indicator and make it the default. Keep `http://localhost:8000/mcp` there for local tests. Without it, claude.ai shows "couldn't finish connecting" and the server only logs 401s.
+
+## Part 3: deploy
 
 From the repo root:
 
 ```bash
-.cicd/deploy_mcp_cloud_run.sh            # weather_dev
+.cicd/deploy_mcp_cloud_run.sh            # dev
 .cicd/deploy_mcp_cloud_run.sh --dry-run  # show what it would do, change nothing
 ```
 
-The script builds the image for linux/amd64 from scratch (the latest base image, no cached steps, so each deploy brings in Debian's current security fixes), pushes it tagged with the git commit (and `latest`), and deploys it with these settings:
+The script checks that each secret exists (by name; it never reads values), builds the image for linux/amd64 from scratch (the latest base image, no cached steps, so each deploy brings in Debian's current security fixes), pushes it tagged with the git commit (and `latest`), and deploys it with these settings:
 
 - **Size and scaling:** `--memory=1Gi --cpu=1 --min-instances=0 --max-instances=1`. A soak test (2026-12-13) put the stateless server at about 300-350 MB after 100 chart calls, with no memory held between calls.
 
-- **Settings:** the Databricks host, warehouse path and client ID, and the WorkOS issuer come from `.env`. `WX_CATALOG` comes from `--catalog` (default `weather_dev`). `WX_MCP_RESOURCE` is the public address above, so sign-in is on from the first start. The client secret comes from Secret Manager (`--set-secrets`), never from a plain setting.
+- **Settings:** the secrets in the Part 2 table (`--set-secrets`, latest version, read when an instance starts) and the two plain settings (`--set-env-vars`). When a secret changes, add a new version and deploy again.
 
 - **`--allow-unauthenticated`:** Google doesn't check callers itself; the server's own WorkOS sign-in protects every tool call. Without it no MCP client could reach the server.
 
 Check the startup line after a deploy; it should name the catalog and `sign-in https://...authkit.app`, never `sign-in off`:
 
 ```bash
-gcloud run services logs read weather-mcp --region=us-east4 --limit=20
+gcloud run services logs read weather-mcp-dev --region=us-east4 --limit=20
 ```
 
 ## Notes
 
-- **Use only the address above.** Cloud Run also gives the service a second, random-looking address; the host check refuses it with 421, because it isn't the host in `WX_MCP_RESOURCE`.
+- **Use only the addresses above.** Cloud Run also gives each service a second, random-looking address; the host check refuses it with 421, because it isn't the host in `WX_MCP_RESOURCE`.
 
 - **Cold starts.** With scale to zero, the first call after an idle spell waits for the container to start, on top of the warehouse's own wake-up (10-20 seconds in all). Chart CSV links can also end early when the idle instance shuts down.
 
-- **No blocklist yet.** `blocklist.txt` isn't in the image, so nobody is blocked. Mount it from Secret Manager before going public.
+- **No blocklist.** `blocklist.txt` isn't in the image, so nobody is blocked.
 
-- **Cost.** About $0 a month at a dozen light users (well inside the free allowance), and a few dollars if the daily call cap were reached every day, mostly outbound data for chart images. The call limits and `--max-instances=1` bound it.
+- **Vulnerability scanning.** Artifact Registry scans each pushed image (a small fee per image). What's left after a fresh build are Debian packages with no fix released yet; redeploy every month or so to pick up fixes, and raise a pinned Python package when the scan shows a fix for it.
 
-## Before sharing the address
+- **Old images.** Each build stores three entries (an index, the image and a build record). Delete builds no service runs, to stay inside the free 0.5 GB of storage.
 
-- Deploy with `--catalog weather` (prod data).
-
-- Move sign-in to the production WorkOS environment (`WX_MCP_ISSUER`, and its Resource Indicator).
-
-- Use a read-only Databricks service principal, and store its secret as above.
-
-- Mount the blocklist.
-
-- Give it a readable address on your own domain instead of the run.app one; that address becomes `WX_MCP_RESOURCE` and the WorkOS Resource Indicator.
+- **Cost.** About $0 a month for Cloud Run at a dozen light users (well inside the free allowance), and a few dollars if the daily call cap were reached every day, mostly outbound data for chart images. The call limits and `--max-instances=1` bound it. Small fixed costs: the `wxai.dev` domain (yearly), its Cloud DNS zone, and secrets past the free six.
