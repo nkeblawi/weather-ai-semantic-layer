@@ -101,3 +101,5 @@ gcloud run services logs read weather-mcp --region=us-east4 --limit=20
 - Use a read-only Databricks service principal, and store its secret as above.
 
 - Mount the blocklist.
+
+- Give it a readable address on your own domain instead of the run.app one; that address becomes `WX_MCP_RESOURCE` and the WorkOS Resource Indicator.
