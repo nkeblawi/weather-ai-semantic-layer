@@ -12,7 +12,7 @@ The MCP server (`wx_mcp`) runs on Google Cloud Run as one small container: 1 vCP
 | Image | `us-east4-docker.pkg.dev/PROJECT_ID/weather/weather-mcp` |
 | Public address | `https://weather-mcp-dev-PROJECT_NUMBER.us-east4.run.app/mcp` |
 
-The deploy script also has a prod environment (`--env prod`: service `weather-mcp`, catalog `weather`); it isn't set up yet.
+The deploy script also has a prod environment (`--env prod`: service `weather-mcp`, catalog `weather`). Its principal, sign-in and secrets are set up (Part 2, "prod"); the service isn't deployed yet.
 
 `PROJECT_ID` and `PROJECT_NUMBER` stand for the real values, which are kept out of this public doc (the address is built from the project number); the deploy script holds them. Part 1 is done once per project, Part 2 once per environment. Part 3, the deploy, is `.cicd/deploy_mcp_cloud_run.sh`, which is kept locally (`.cicd/` is gitignored).
 
@@ -93,6 +93,38 @@ Only two settings are plain: `WX_CATALOG` and `WX_MCP_RESOURCE` (the public addr
 2. **Deploy once** (Part 3) to create the service and its address.
 
 3. **Register the address with WorkOS staging**: add `https://weather-mcp-dev-PROJECT_NUMBER.us-east4.run.app/mcp` as a Resource Indicator and make it the default. Keep `http://localhost:8000/mcp` there for local tests. Without it, claude.ai shows "couldn't finish connecting" and the server only logs 401s.
+
+### prod
+
+In the commands below, `CLIENT_ID` stands for the prod MCP principal's client ID (its application ID) and `AUTHKIT_DOMAIN` for the WorkOS production AuthKit domain (`something.authkit.app`).
+
+1. **Create a read-only Databricks service principal** for the MCP server, separate from the Streamlit app's (Settings, then Identity and access, then Service principals). Entitlements: Databricks SQL access only, no workspace access. Give it **Can use** on the SQL warehouse (the warehouse's Permissions).
+
+2. **Grant it read access** to the serving layer only, in the SQL editor as the catalog owner. Every query the server runs reads `analytics` (tables and the `answer_query` and `lookup_station` functions), and it writes nothing:
+
+   ```sql
+   GRANT USE CATALOG ON CATALOG weather TO `CLIENT_ID`;
+   GRANT USE SCHEMA, SELECT, EXECUTE ON SCHEMA weather.analytics TO `CLIENT_ID`;
+   SHOW GRANTS `CLIENT_ID` ON SCHEMA weather.analytics;
+   ```
+
+   It has no grants on `app`, so it can't read or change the app's users or chat history.
+
+3. **Generate its OAuth secret** (the principal's Secrets tab): BI Tools, scope `sql` at the unrestricted level. "Restricted query" is too narrow: it refuses the server's function calls. A secret limited to `sql` refuses a token for all APIs, the Databricks SDK's default, so the prod service sets `DATABRICKS_SCOPES=sql` (the deploy script does this). The lifetime is at most 730 days; rotate it before it expires by adding a new version of `databricks-secret` and deploying.
+
+4. **Set up WorkOS production** (switch the dashboard to Production): under Connect, then Configuration, turn on Client ID Metadata Documents and Dynamic Client Registration, both with "allow registration" and 5-minute tokens, as in staging. Add `https://mcp.wxai.dev/mcp` as a Resource Indicator and make it the default. Leave WorkOS's own custom domain off (it's paid and only changes the sign-in page's address).
+
+5. **Store the prod secrets.** The client ID and secret go in at hidden prompts, so nothing shows on screen or lands in the shell history; the issuer is public and comes from WorkOS's discovery document:
+
+   ```bash
+   read -rs "v?client ID: " && echo && printf %s "$v" | gcloud secrets create databricks-client --data-file=-; unset v
+   read -rs "v?client secret: " && echo && printf %s "$v" | gcloud secrets create databricks-secret --data-file=-; unset v
+   curl -s "https://AUTHKIT_DOMAIN/.well-known/oauth-authorization-server" | python3 -c "import json,sys; print(json.load(sys.stdin)['issuer'], end='')" | gcloud secrets create wx-mcp-issuer --data-file=-
+   ```
+
+   (`read -rs "v?prompt"` is zsh; in bash use `read -rsp "prompt" v`.) If a secret already exists, use `gcloud secrets versions add NAME --data-file=-` instead, then disable the old version with `gcloud secrets versions disable N --secret=NAME`.
+
+6. **Check** with `.cicd/deploy_mcp_cloud_run.sh --env prod --dry-run`: it lists any secret still missing.
 
 ## Part 3: deploy
 
