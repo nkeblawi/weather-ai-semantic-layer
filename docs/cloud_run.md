@@ -135,7 +135,7 @@ From the repo root:
 .cicd/deploy_mcp_cloud_run.sh --dry-run  # show what it would do, change nothing
 ```
 
-The script checks that each secret exists (by name; it never reads values), builds the image for linux/amd64 from scratch (the latest base image, no cached steps, so each deploy brings in Debian's current security fixes), pushes it tagged with the git commit (and `latest`), and deploys it with these settings:
+The script checks that each secret exists (by name; it never reads values), builds the image for linux/amd64 from scratch (the latest base image, no cached steps, so each deploy brings in Debian's current security fixes), pushes it tagged with the git commit and the environment (`dev` or `prod`, so the registry shows which build each service runs), and deploys it with these settings:
 
 - **Size and scaling:** `--memory=1Gi --cpu=1 --min-instances=0 --max-instances=1`. A soak test (2026-12-13) put the stateless server at about 300-350 MB after 100 chart calls, with no memory held between calls.
 
@@ -159,6 +159,6 @@ gcloud run services logs read weather-mcp-dev --region=us-east4 --limit=20
 
 - **Vulnerability scanning.** Artifact Registry scans each pushed image (a small fee per image). What's left after a fresh build are Debian packages with no fix released yet; redeploy every month or so to pick up fixes, and raise a pinned Python package when the scan shows a fix for it.
 
-- **Old images.** Each build stores three entries (an index, the image and a build record). Delete builds no service runs, to stay inside the free 0.5 GB of storage.
+- **Old images.** Each build stores one image (built with `--provenance=false`, so there's no separate index or build record). Delete builds no service runs, to stay inside the free 0.5 GB of storage; the `dev` and `prod` tags mark the ones in use.
 
 - **Cost.** About $0 a month for Cloud Run at a dozen light users (well inside the free allowance), and a few dollars if the daily call cap were reached every day, mostly outbound data for chart images. The call limits and `--max-instances=1` bound it. Small fixed costs: the `wxai.dev` domain (yearly), its Cloud DNS zone, and secrets past the free six.
