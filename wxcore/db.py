@@ -6,6 +6,8 @@ Environment (read when used; the caller loads any .env):
     WX_CATALOG          (weather for prod, weather_dev for dev; no default)
     DATABRICKS_SERVER, DATABRICKS_HTTP   (the SQL warehouse's connection details)
     DATABRICKS_CLIENT, DATABRICKS_SECRET (the service principal's OAuth credentials)
+    DATABRICKS_SCOPES   (optional: OAuth scopes to ask for, space-separated, e.g. sql
+                         for a secret limited to SQL; unset asks for all-apis, the default)
 """
 
 import functools
@@ -124,6 +126,7 @@ def _service_principal_credentials():
         os.environ["DATABRICKS_SERVER"],
         os.environ["DATABRICKS_CLIENT"],
         os.environ["DATABRICKS_SECRET"],
+        os.environ.get("DATABRICKS_SCOPES", ""),
     )
     # None (OAuth endpoints not found) mustn't stick: try again on the next connection
     if credentials is None:
@@ -132,7 +135,7 @@ def _service_principal_credentials():
 
 
 @functools.lru_cache(maxsize=1)
-def _credentials_for(server: str, client_id: str, client_secret: str):
+def _credentials_for(server: str, client_id: str, client_secret: str, scopes: str = ""):
     """
     Built once per service principal and reused by every connection: building it
     looks up the OAuth endpoints and fetches a token (~0.2 s). The SDK keeps the
@@ -142,6 +145,8 @@ def _credentials_for(server: str, client_id: str, client_secret: str):
         host=f"https://{server}",
         client_id=client_id,
         client_secret=client_secret,
+        # a secret limited to some scopes refuses a token for all-apis, the SDK's default
+        scopes=scopes.split() or None,
     )
     return oauth_service_principal(config)
 
