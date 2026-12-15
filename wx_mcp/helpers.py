@@ -47,6 +47,17 @@ TIES_HINT = "ties pushed more entries into these ranks than the 15 rows shown; s
 # ---------------------------------------------------------------------------
 
 
+# A token request or session the workspace refused: wrong or expired secret, or a missing scope
+SIGN_IN_ERRORS = ("invalid_client", "access_denied", "unauthorized_client", "invalid_scope")
+
+
+def _sign_in_refused(exc: Exception) -> bool:
+    """The connector's error for a refused sign-in: an OAuth error code, or HTTP 401/403."""
+    text = " ".join(str(a) for a in exc.args).lower()
+    status = str((getattr(exc, "context", None) or {}).get("http-code"))
+    return any(code in text for code in SIGN_IN_ERRORS) or status in ("401", "403")
+
+
 @contextmanager
 def _warehouse():
     """
@@ -60,6 +71,13 @@ def _warehouse():
     except ToolError:
         raise
     except sql_exc.OperationalError as exc:
+        # retrying never fixes credentials, so this isn't reported as a cold warehouse
+        if _sign_in_refused(exc):
+            logger.error("warehouse sign-in refused (check the Databricks secret and scopes): %s", exc)
+            raise ToolError(
+                "the server can't sign in to the weather warehouse; this is a server problem, not your "
+                "request, so don't retry it"
+            ) from None
         logger.warning("warehouse unreachable: %s", exc)
         raise ToolError(
             "the weather warehouse didn't respond (it may be starting up); wait a minute and try once more"
