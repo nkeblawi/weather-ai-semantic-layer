@@ -21,8 +21,10 @@ from wxcore.dates import (
     NORMAL_END_YEAR,
     NORMAL_START_YEAR,
     SNOW_SEASON_START_MONTH,
+    SEASON_MONTHS,
     resolve_date_range,
     current_date,
+    season_months,
 )
 from wxcore.units import natural_aggregation
 from wxcore.validation import (
@@ -252,6 +254,32 @@ def _grain(metric, dates) -> str:
     if (end - start).days <= MAX_DAILY_SERIES_DAYS:
         return "day"
     return "month" if end.year - start.year + 1 <= MONTHLY_GRAIN_YEARS else yearly
+
+
+def _yearly_from_months(q: dict, months) -> None:
+    """
+    Yearly values from only some months, which the query can't filter by: one month is that
+    month each year (unit month), a season's months are that season. Sets q's unit, season and
+    month filter; any other months are refused with what to ask for instead.
+    """
+    if q["unit"] != "year" or not months:
+        if months is not None:
+            q["month_filter"] = months
+        return
+    # one month: each year's value of that month
+    if len(set(months)) == 1:
+        q["unit"], q["month_filter"] = "month", sorted(set(months))
+        return
+    # a whole season: that season each year
+    for name in SEASON_MONTHS:
+        if set(season_months(name)) == set(months) and name != "autumn":
+            q["unit"], q["season"] = "season", name
+            return
+    raise ToolArgumentError(
+        f"one value a year from months {months} isn't supported: give a single month (one value a "
+        "year), a season's months (winter 12-2, spring 3-5, summer 6-8, fall 9-11), or a monthly "
+        "grain for one value per month"
+    )
 
 
 def _baseline(against_normal, baseline) -> dict:
@@ -526,8 +554,7 @@ def chart_over_time(
             q["trend"] = True
         q.update(normal)
         q.update(dates)
-        if months is not None:
-            q["month_filter"] = months
+        _yearly_from_months(q, months)
         queries.append(q)
     return queries
 
@@ -675,7 +702,8 @@ def chart_histogram(
             q["season"] = season
         q["period_aggregation"] = _period_value(metric, stat)
         q["display"] = "histogram"
-    _with_period(q, period, months, today)
+    q.update(period_dates(period, today))
+    _yearly_from_months(q, months)
     queries = [q]
     return queries
 

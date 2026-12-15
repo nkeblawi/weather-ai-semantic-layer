@@ -147,6 +147,8 @@ def chart_over_time(
     year's temperatures against normal".
     - One point per grain; blank picks from the span (daily up to a year, monthly up to 30 years,
       else yearly). season (with or without grain season) gives one season across years.
+    - months keeps only those calendar months; with yearly points, one month gives that month
+      each year ("July highs since 1990": months [7]) and a season's months give that season.
     - station_2 / station_3 compare stations, metric_2 adds a metric: one line each (at most 4
       lines: stations x metrics).
     - trend adds a trend line; against_normal overlay or anomaly compares with the 1991-2020
@@ -287,7 +289,9 @@ def chart_histogram(
     summer average highs", "show the spread of yearly snowfall".
     - per blank: daily values. per year, season (with season set), snow_season, or month: each
       period's average or total (stat overrides the metric's usual one).
-    - season and stat need per. months keeps only those calendar months.
+    - season and stat need per. months keeps only those calendar months; with per year, one month
+      gives that month each year ("each July's average high": per year, months [7]) and a
+      season's months give that season.
     - One station only. No period: the whole record.
     - Returns the chart as a PNG: show it to the user. Describe it from summaries, never guessing
       at points. csv_links, when present, are for the user to download: pass them on as given,

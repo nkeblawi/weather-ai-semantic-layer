@@ -595,11 +595,13 @@ def coerce_series(queries) -> None:
         ):
             # a day is its own value; mean/sum of one day is a no-op
             del q["period_aggregation"]
+        # the limit is on points: a month filter keeps only its months of each year
+        months_a_year = len(set(q.get("month_filter") or [])) or 12
         if (
             q.get("unit") == "month"
             and start
             and end
-            and (end.year - start.year + 1) > MAX_MONTHLY_SERIES_YEARS
+            and (end.year - start.year + 1) * months_a_year > MAX_MONTHLY_SERIES_YEARS * 12
         ):
             q["unit"] = "year"
             q.setdefault("notes", []).append(
