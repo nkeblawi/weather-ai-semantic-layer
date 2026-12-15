@@ -196,7 +196,7 @@ The app only reads today's turns (the daily question cap), so the retention peri
 
 **Where questions go.** Every question in the app is sent to Anthropic's API (Claude) to be resolved and phrased. Nothing else leaves Databricks.
 
-The MCP server never calls Claude and never sees the conversation, only its tool calls; results go to the user's MCP client and that client's model. It stores nothing in Unity Catalog. Its users sign in through WorkOS AuthKit, which holds their email and name; the server's usage log (Cloud Logging, kept 30 days) records a user ID, the tool, the outcome and the time taken per call, never the questions or tool arguments.
+The MCP server never calls Claude and never sees the conversation, only its tool calls; results go to the user's MCP client and that client's model. It stores nothing in Unity Catalog. Its users sign in through WorkOS AuthKit, which holds their email and name; the server's usage log (Cloud Logging, kept 30 days) records a user ID, the tool, the outcome and the time taken per call, never the questions or tool arguments. Its blocklist (users refused every call, by that same user ID) is a file in a private, versioned Cloud Storage bucket per environment, readable only by that environment's runtime account.
 
 **Sign-in.** There's no login yet (`app/chat_store.py`): named users come from `WX_APP_USER` locally, and public visitors get an anonymous username.
 

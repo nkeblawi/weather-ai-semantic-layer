@@ -69,7 +69,21 @@ Both share the project `PROJECT_ID` (number `PROJECT_NUMBER`, from `gcloud proje
 
    Run the grants once the secrets exist (Part 2). The deploy script runs each service as its account (`--service-account`). A secret's Permissions tab in Secret Manager shows which account can read it; the dev account has no route to any prod secret.
 
-8. **Docker Desktop**: turn on "Use Rosetta for x86_64/amd64 emulation" (Settings, then General). Cloud Run runs x86-64 images only, and Rosetta makes building one on an Apple Silicon Mac fast (under a minute for this image).
+8. **Create a config bucket per environment** for the blocklist (`wxai-mcp-dev-bkt` and `wxai-mcp-prod-bkt`): private, versioned (every change to the list is kept), with a `blocklist.txt` that blocks nobody, readable only by that environment's runtime account:
+
+   ```bash
+   printf '%s\n' '# Users refused every call: one per line, the usage log'"'"'s "user" value. Anything after # is a comment.' > /tmp/blocklist.txt
+   for env in dev prod; do
+     gcloud storage buckets create gs://wxai-mcp-$env-bkt --location=us-east4 --uniform-bucket-level-access --public-access-prevention
+     gcloud storage buckets update gs://wxai-mcp-$env-bkt --versioning
+     gcloud storage cp /tmp/blocklist.txt gs://wxai-mcp-$env-bkt/blocklist.txt
+     gcloud storage buckets add-iam-policy-binding gs://wxai-mcp-$env-bkt --member="serviceAccount:wx-mcp-$env@PROJECT_ID.iam.gserviceaccount.com" --role=roles/storage.objectViewer
+   done
+   ```
+
+   The list holds user IDs, so it stays out of the image, the repo and the plain settings. A bucket rather than a secret: it's a data file, not a credential, and a mounted bucket shows edits to the running server.
+
+9. **Docker Desktop**: turn on "Use Rosetta for x86_64/amd64 emulation" (Settings, then General). Cloud Run runs x86-64 images only, and Rosetta makes building one on an Apple Silicon Mac fast (under a minute for this image).
 
 ## Part 2: each environment
 
@@ -167,6 +181,8 @@ The script checks that each secret exists (by name; it never reads values), buil
 
 - **Settings:** the secrets in the Part 2 table (`--set-secrets`, latest version, read when an instance starts) and the two plain settings (`--set-env-vars`). When a secret changes, add a new version and deploy again.
 
+- **Blocklist:** the environment's bucket mounted read-only at `/srv/config` (`--add-volume`, `--add-volume-mount`), with `WX_MCP_BLOCKLIST=/srv/config/blocklist.txt`. The startup line says `blocklist on`.
+
 - **`--allow-unauthenticated`:** Google doesn't check callers itself; the server's own WorkOS sign-in protects every tool call. Without it no MCP client could reach the server.
 
 Check the startup line after a deploy; it should name the catalog and `sign-in https://...authkit.app`, never `sign-in off`:
@@ -189,7 +205,7 @@ gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.serv
 
 - **Cold starts.** With scale to zero, the first call after an idle spell waits for the container to start, on top of the warehouse's own wake-up (10-20 seconds in all). Chart CSV links can also end early when the idle instance shuts down.
 
-- **No blocklist.** `blocklist.txt` isn't in the image, so nobody is blocked.
+- **Blocking a user.** Find their ID in the usage log (the `user` value of their calls), then add it as a line to `blocklist.txt` in that environment's bucket: edit and upload it in the console (Cloud Storage, the bucket, then Upload), or copy it down, edit and copy it back with `gcloud storage cp`. No redeploy: the server rereads the file when it changes, and the blocked user's next call is refused ("this account is blocked from this server"). Tested on dev on 2026-12-14: a block took effect within two minutes, without a restart, and so did removing it. To unblock, delete the line; the bucket keeps every earlier version of the file. A dev ID and a prod ID for the same person differ (WorkOS staging and production), so block in the environment where the calls come from.
 
 - **Vulnerability scanning.** Artifact Registry scans each pushed image (a small fee per image). What's left after a fresh build are Debian packages with no fix released yet; redeploy every month or so to pick up fixes, and raise a pinned Python package when the scan shows a fix for it.
 
