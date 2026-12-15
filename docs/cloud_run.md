@@ -57,13 +57,17 @@ Both share the project `PROJECT_ID` (number `PROJECT_NUMBER`, from `gcloud proje
    for pair in DATABRICKS_SERVER:databricks-server DATABRICKS_HTTP:databricks-http; do grep "^${pair%%:*}=" .env | cut -d= -f2- | tr -d '"\n' | gcloud secrets create "${pair#*:}" --data-file=-; done
    ```
 
-7. **Let Cloud Run read the secrets**, through its runtime account:
+7. **Give each service its own runtime account**, which can read only its environment's secrets and the shared ones. Never use the default compute account: it comes with the project-wide Editor role, which reaches every secret. Create the two accounts, grant each its secrets one by one, then take every role away from the default account (nothing in the project runs as it):
 
    ```bash
-   gcloud projects add-iam-policy-binding PROJECT_ID --member="serviceAccount:PROJECT_NUMBER-compute@developer.gserviceaccount.com" --role="roles/secretmanager.secretAccessor"
+   gcloud iam service-accounts create wx-mcp-dev --display-name="Weather MCP server (dev)"
+   gcloud iam service-accounts create wx-mcp-prod --display-name="Weather MCP server (prod)"
+   for s in databricks-server databricks-http databricks-client-dev databricks-secret-dev wx-mcp-issuer-dev; do gcloud secrets add-iam-policy-binding $s --member="serviceAccount:wx-mcp-dev@PROJECT_ID.iam.gserviceaccount.com" --role=roles/secretmanager.secretAccessor; done
+   for s in databricks-server databricks-http databricks-client databricks-secret wx-mcp-issuer; do gcloud secrets add-iam-policy-binding $s --member="serviceAccount:wx-mcp-prod@PROJECT_ID.iam.gserviceaccount.com" --role=roles/secretmanager.secretAccessor; done
+   gcloud projects remove-iam-policy-binding PROJECT_ID --member="serviceAccount:PROJECT_NUMBER-compute@developer.gserviceaccount.com" --role=roles/editor
    ```
 
-   This lets every service in the project read every secret in it.
+   Run the grants once the secrets exist (Part 2). The deploy script runs each service as its account (`--service-account`). A secret's Permissions tab in Secret Manager shows which account can read it; the dev account has no route to any prod secret.
 
 8. **Docker Desktop**: turn on "Use Rosetta for x86_64/amd64 emulation" (Settings, then General). Cloud Run runs x86-64 images only, and Rosetta makes building one on an Apple Silicon Mac fast (under a minute for this image).
 

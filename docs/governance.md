@@ -170,7 +170,7 @@ Dev and testing environments (local Streamlit, the test harness, tests, the loca
 
 - The jobs service principals have no secrets.
 
-- **The MCP servers on Cloud Run** read every connection setting from Google Cloud Secret Manager, not from `.env` or Streamlit Cloud (`docs/cloud_run.md`): the Databricks host and warehouse path are shared, and each environment has its own client ID, client secret and sign-in issuer (dev's end in `-dev`). The prod MCP service principal's secret is limited to the `sql` scope, so the prod service asks for a SQL-only token (`DATABRICKS_SCOPES=sql`). It expires after 730 days and is rotated by adding a new secret version and redeploying.
+- **The MCP servers on Cloud Run** run as their own service accounts (`wx-mcp-dev`, `wx-mcp-prod`; fixed 2026-12-14, before which both shared the default account, which could read every secret). Each can read only its environment's secrets and the shared ones, so the dev server can't read the prod MCP secret. They read every connection setting from Google Cloud Secret Manager, not from `.env` or Streamlit Cloud (`docs/cloud_run.md`): the Databricks host and warehouse path are shared, and each environment has its own client ID, client secret and sign-in issuer (dev's end in `-dev`). The prod MCP service principal's secret is limited to the `sql` scope, so the prod service asks for a SQL-only token (`DATABRICKS_SCOPES=sql`). It expires after 730 days and is rotated by adding a new secret version and redeploying.
 
 - The deploy tooling (`databricks` CLI, `deploy_sql.sh`, `backfill.sh`) authenticates as the owner through OAuth (`databricks auth login`), not as a service principal. Its short-lived tokens are kept in the OS keyring, not in a config file, and the owner has no personal access tokens.
 
@@ -203,8 +203,6 @@ The MCP server never calls Claude and never sees the conversation, only its tool
 ## 9. Known gaps
 
 These are open observations, not changes that have been made:
-
-- **Both MCP services share one runtime account on Cloud Run** that can read every secret in the project, so the dev service could read the prod MCP secret. Planned: one service account per service, each reading only its own secrets.
 
 - **The on-demand station jobs have no failure email** (`wx_activate_station`, `wx_load_station_history`). They're run by hand, so a failure is seen in the run, but an alert would match the other jobs.
 
