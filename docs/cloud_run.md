@@ -1,18 +1,17 @@
 # Hosting the MCP server on Google Cloud Run
 
-The MCP server (`wx_mcp`) runs on Google Cloud Run as one small container: 1 vCPU, 1 GiB, scaled to zero when idle, and at most one instance (the call counts and chart CSVs live in the process's memory, see [mcp_server.md](mcp_server.md#limitations)). At the expected traffic it stays within Cloud Run's free monthly allowance.
+The MCP server (`wx_mcp`) runs on Google Cloud Run as two services built from the same image, one per environment. Each is one small container: 1 vCPU, 1 GiB, scaled to zero when idle, and at most one instance (the call counts and chart CSVs live in the process's memory, see [mcp_server.md](mcp_server.md#limitations)). At the expected traffic both stay within Cloud Run's free monthly allowance.
 
-| Setting | Value |
-|---|---|
-| Project | `PROJECT_ID` (number `PROJECT_NUMBER`), from `gcloud projects describe PROJECT_ID --format='value(projectNumber)'` |
-| Region | `us-east4` (Ashburn, Virginia) |
-| Service | `weather-mcp-dev` |
-| Catalog | `weather_dev` |
-| Sign-in | WorkOS staging |
-| Image | `us-east4-docker.pkg.dev/PROJECT_ID/weather/weather-mcp` |
-| Public address | `https://weather-mcp-dev-PROJECT_NUMBER.us-east4.run.app/mcp` |
+| Setting | dev | prod |
+|---|---|---|
+| Service | `weather-mcp-dev` | `weather-mcp` |
+| Catalog | `weather_dev` | `weather` |
+| Public address | `https://weather-mcp-dev-PROJECT_NUMBER.us-east4.run.app/mcp` | `https://mcp.wxai.dev/mcp` |
+| Sign-in | WorkOS staging | WorkOS production (email, Google, GitHub, Microsoft) |
+| Databricks principal | the dev app service principal | the prod MCP service principal (read-only, see [governance.md](governance.md)) |
+| Uncommitted changes | allowed, image tagged `-dirty` | refused |
 
-The deploy script also has a prod environment (`--env prod`: service `weather-mcp`, catalog `weather`). Its principal, sign-in and secrets are set up (Part 2, "prod"); the service isn't deployed yet.
+Both share the project `PROJECT_ID` (number `PROJECT_NUMBER`, from `gcloud projects describe PROJECT_ID --format='value(projectNumber)'`), the region `us-east4` (Ashburn, Virginia) and the image repository `us-east4-docker.pkg.dev/PROJECT_ID/weather/weather-mcp`.
 
 `PROJECT_ID` and `PROJECT_NUMBER` stand for the real values, which are kept out of this public doc (the address is built from the project number); the deploy script holds them. Part 1 is done once per project, Part 2 once per environment. Part 3, the deploy, is `.cicd/deploy_mcp_cloud_run.sh`, which is kept locally (`.cicd/` is gitignored).
 
@@ -126,13 +125,36 @@ In the commands below, `CLIENT_ID` stands for the prod MCP principal's client ID
 
 6. **Check** with `.cicd/deploy_mcp_cloud_run.sh --env prod --dry-run`: it lists any secret still missing.
 
+7. **Deploy once** (Part 3, `--env prod`) to create the service. It answers only at `mcp.wxai.dev`: the host check allows only the `WX_MCP_RESOURCE` host.
+
+8. **Map the domain.** `wxai.dev` is registered with Cloud Domains, its DNS is in the Cloud DNS zone `wxai-dev` (DNSSEC on), and it's verified for the Google account. Map the subdomain to the service, then add the record the command prints:
+
+   ```bash
+   gcloud beta run domain-mappings create --service=weather-mcp --domain=mcp.wxai.dev --region=us-east4
+   gcloud dns record-sets create mcp.wxai.dev. --zone=wxai-dev --type=CNAME --ttl=300 --rrdatas=ghs.googlehosted.com.
+   gcloud beta run domain-mappings describe --domain=mcp.wxai.dev --region=us-east4 --format='value(status.conditions[0].status)'
+   ```
+
+   The last command prints `True` once Google has issued the HTTPS certificate (about an hour on 2026-12-13). `.dev` is HTTPS-only in every browser, so the address doesn't answer at all until then.
+
+9. **Turn on social sign-in in WorkOS production.** Unlike staging, production can't borrow WorkOS's shared credentials: each provider needs our own OAuth app, with the redirect URI shown on that provider's WorkOS page, and its client ID and secret pasted back into WorkOS.
+
+   - **Google:** in the Google Cloud project, Google Auth Platform: a consent screen (External audience, app name and support email, `workos.com` under authorized domains), then a Web application client. Publishing the app for everyone needs a home page and a privacy policy; until then it's in Testing, so only the test users listed on its Audience page can sign in with Google.
+
+   - **GitHub:** Settings, Developer settings, OAuth Apps, New OAuth App, with homepage `https://mcp.wxai.dev` and the WorkOS callback URL. Its secret doesn't expire.
+
+   - **Microsoft:** Azure portal, Microsoft Entra ID, App registrations, with account types "Any Entra ID Tenant + Personal Microsoft accounts" and a Web redirect URI. Its client secret lasts 24 months at most: add a new one in Azure and paste it into WorkOS before it expires, or Microsoft sign-in stops.
+
+10. **Test** from claude.ai and ChatGPT. To test a sign-in method, use a private browser window: a browser already signed in to AuthKit skips the sign-in page.
+
 ## Part 3: deploy
 
 From the repo root:
 
 ```bash
-.cicd/deploy_mcp_cloud_run.sh            # dev
-.cicd/deploy_mcp_cloud_run.sh --dry-run  # show what it would do, change nothing
+.cicd/deploy_mcp_cloud_run.sh             # dev
+.cicd/deploy_mcp_cloud_run.sh --env prod  # prod
+.cicd/deploy_mcp_cloud_run.sh --dry-run   # show what it would do, change nothing
 ```
 
 The script checks that each secret exists (by name; it never reads values), builds the image for linux/amd64 from scratch (the latest base image, no cached steps, so each deploy brings in Debian's current security fixes), pushes it tagged with the git commit and the environment (`dev` or `prod`, so the registry shows which build each service runs), and deploys it with these settings:
@@ -149,9 +171,17 @@ Check the startup line after a deploy; it should name the catalog and `sign-in h
 gcloud run services logs read weather-mcp-dev --region=us-east4 --limit=20
 ```
 
+(`weather-mcp` for prod.) To see only tool calls, without the rest of the log:
+
+```bash
+gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.service_name="weather-mcp" AND jsonPayload.tool:*' --freshness=1h --format='table(jsonPayload.at, jsonPayload.tool, jsonPayload.outcome, jsonPayload.ms)'
+```
+
 ## Notes
 
 - **Use only the addresses above.** Cloud Run also gives each service a second, random-looking address; the host check refuses it with 421, because it isn't the host in `WX_MCP_RESOURCE`.
+
+- **Bot probes.** Within minutes of the prod certificate being issued, scanners requested thousands of paths such as `/.env` and `/.aws/credentials` (new certificates are published in public logs that bots watch). All got 404: the image holds only `pyproject.toml`, `wxcore/` and `wx_mcp/`. Some background probing continues on any public address.
 
 - **Cold starts.** With scale to zero, the first call after an idle spell waits for the container to start, on top of the warehouse's own wake-up (10-20 seconds in all). Chart CSV links can also end early when the idle instance shuts down.
 

@@ -1,6 +1,6 @@
 # Governance
 
-Who and what can access the weather data in Unity Catalog, how prod and dev are kept apart, and how to audit it. Grants were last checked on 2026-11-14.
+Who and what can access the weather data in Unity Catalog, how prod and dev are kept apart, and how to audit it. Grants were last checked on 2026-11-14; the prod MCP service principal's on 2026-12-14.
 
 Principals are named by role, not by email or application ID, because this repo is public.
 
@@ -10,7 +10,8 @@ Principals are named by role, not by email or application ID, because this repo 
 |---|---|---|
 | **Owner** | The workspace user who owns both catalogs, their schemas, the SQL functions, the views the jobs don't recreate, and `station_aliases` | Interactive work, `databricks bundle deploy`, `scripts/deploy_sql.sh` |
 | **Prod app service principal** | OAuth machine identity (client ID + secret) | The Streamlit Cloud app, through `wxcore.db` |
-| **Dev app service principal** | OAuth machine identity (client ID + secret) | Local Streamlit, the test harness, tests, and the local MCP server |
+| **Dev app service principal** | OAuth machine identity (client ID + secret) | Local Streamlit, the test harness, tests, the local MCP server, and the dev MCP server on Cloud Run (`weather-mcp-dev`) |
+| **Prod MCP service principal** | OAuth machine identity (client ID + secret, the secret limited to SQL) | The hosted MCP server (Cloud Run service `weather-mcp`), through `wxcore.db` |
 | **Prod jobs service principal** | Machine identity with no secret | `run_as` for every prod job |
 | **Dev jobs service principal** | Machine identity with no secret | `run_as` for every dev job |
 | **account users** | Databricks built-in group: every user in the account | Nothing in this project; it holds only the default `information_schema` grants |
@@ -53,6 +54,15 @@ This is based on LEAST PRIVILEGE for each role.
 
 An app service principal can't see `raw`, `cleaned`, `default`, or `app.usage_daily`. It has no `CREATE`, `MANAGE`, or ownership on anything, so it can't create, alter, or drop objects, and it can't grant privileges to anyone.
 
+**Prod MCP service principal** (reads the serving layer only; on `weather`, there's no dev counterpart):
+
+| Object | Privileges | Why |
+|---|---|---|
+| catalog | `USE_CATALOG` | Enter the catalog; reads nothing by itself |
+| schema `analytics` | `USE_SCHEMA`, `SELECT`, `EXECUTE` | Call `answer_query` and `lookup_station`, and read `stations`, `places` and `observations`, the only objects the MCP server queries |
+
+It has nothing in `app`, so the MCP server can't read or change the app's users or chat history, and it writes nothing anywhere. Checked on 2026-12-14: it reads `analytics` and calls its functions, and a read of `app.users` is refused. The dev MCP server on Cloud Run uses the dev app service principal, so it has the dev app's `app` grants, which it never uses.
+
 **Jobs service principals** (write the pipeline's tables):
 
 | Object | Privileges | Why |
@@ -80,7 +90,7 @@ The grants on `analytics` are schema-level on purpose: they carry over to functi
 
 These live in the workspace, not in Unity Catalog, so the export above doesn't include them:
 
-- **SQL warehouse** (Serverless Starter Warehouse, the one in `DATABRICKS_HTTP`): all four service principals have `CAN_USE`, the owner has `IS_OWNER`, the `users` group has `CAN_USE` (Databricks default), and `admins` inherit `CAN_MANAGE`.
+- **SQL warehouse** (Serverless Starter Warehouse, the one in `DATABRICKS_HTTP`): all five service principals have `CAN_USE`, the owner has `IS_OWNER`, the `users` group has `CAN_USE` (Databricks default), and `admins` inherit `CAN_MANAGE`.
 
 - **Jobs service principals:** the owner has the **Service Principal: User** role on each (needed to deploy a job with that `run_as`), not Manager, so nobody creates secrets for them by accident.
 
@@ -119,13 +129,13 @@ All jobs are defined in `resources/*.yml` and deployed with `databricks bundle d
 
 ## 6. Dev/prod isolation
 
-Dev and testing environments (local Streamlit, the test harness, tests, the local MCP server) can't reach prod, even if a config names it. Prod is reached only by the deployed app (Streamlit Cloud) and the prod jobs. Both catalogs share one workspace; the boundary is identity and where credentials live, not config.
+Dev and testing environments (local Streamlit, the test harness, tests, the local MCP server) can't reach prod, even if a config names it. Prod is reached only by the deployed app (Streamlit Cloud), the hosted MCP server (Cloud Run service `weather-mcp`), and the prod jobs. Both catalogs share one workspace; the boundary is identity and where credentials live, not config.
 
 **THIS IS BY DESIGN:** ANY DEVEVELOPMENT TESTING CANNOT AND MUST NOT TOUCH ANY PRODUCTION ENVIRONMENTS, NOT EVEN READ FROM IT. TOTAL AIRGAPPED ISOLATION.
 
 - **Identities.** Each environment has its own app and jobs service principals, granted on their own catalog only (section 3). Nothing used locally holds a prod grant.
 
-- **Credentials.** The prod app service principal's secret and the prod Anthropic key exist only in Streamlit Cloud's secrets. Local `.env` holds only dev values. The jobs service principals have no secrets at all.
+- **Credentials.** The prod app service principal's secret and the prod Anthropic key exist only in Streamlit Cloud's secrets, and the prod MCP service principal's secret only in Google Cloud Secret Manager. Local `.env` holds only dev values. The jobs service principals have no secrets at all.
 
 - **Prod is hidden, not just unreadable.** With `BROWSE` revoked from account users, the dev app service principal doesn't see `weather` in `SHOW CATALOGS`; any read fails with `PERMISSION_DENIED` or `INSUFFICIENT_PERMISSIONS`.
 
@@ -160,6 +170,8 @@ Dev and testing environments (local Streamlit, the test harness, tests, the loca
 
 - The jobs service principals have no secrets.
 
+- **The MCP servers on Cloud Run** read every connection setting from Google Cloud Secret Manager, not from `.env` or Streamlit Cloud (`docs/cloud_run.md`): the Databricks host and warehouse path are shared, and each environment has its own client ID, client secret and sign-in issuer (dev's end in `-dev`). The prod MCP service principal's secret is limited to the `sql` scope, so the prod service asks for a SQL-only token (`DATABRICKS_SCOPES=sql`). It expires after 730 days and is rotated by adding a new secret version and redeploying.
+
 - The deploy tooling (`databricks` CLI, `deploy_sql.sh`, `backfill.sh`) authenticates as the owner through OAuth (`databricks auth login`), not as a service principal. Its short-lived tokens are kept in the OS keyring, not in a config file, and the owner has no personal access tokens.
 
 ## 8. User data and retention
@@ -184,7 +196,7 @@ The app only reads today's turns (the daily question cap), so the retention peri
 
 **Where questions go.** Every question in the app is sent to Anthropic's API (Claude) to be resolved and phrased. Nothing else leaves Databricks.
 
-The MCP server never calls Claude and never sees the conversation, only its tool calls; results go to the user's MCP client and that client's model.
+The MCP server never calls Claude and never sees the conversation, only its tool calls; results go to the user's MCP client and that client's model. It stores nothing in Unity Catalog. Its users sign in through WorkOS AuthKit, which holds their email and name; the server's usage log (Cloud Logging, kept 30 days) records a user ID, the tool, the outcome and the time taken per call, never the questions or tool arguments.
 
 **Sign-in.** There's no login yet (`app/chat_store.py`): named users come from `WX_APP_USER` locally, and public visitors get an anonymous username.
 
@@ -192,7 +204,7 @@ The MCP server never calls Claude and never sees the conversation, only its tool
 
 These are open observations, not changes that have been made:
 
-- **The MCP server has no prod identity yet.** When it's deployed, it gets its own prod service principal with `analytics` only (no `app` tables), and its secret only in the host's secret store.
+- **Both MCP services share one runtime account on Cloud Run** that can read every secret in the project, so the dev service could read the prod MCP secret. Planned: one service account per service, each reading only its own secrets.
 
 - **The on-demand station jobs have no failure email** (`wx_activate_station`, `wx_load_station_history`). They're run by hand, so a failure is seen in the run, but an alert would match the other jobs.
 
