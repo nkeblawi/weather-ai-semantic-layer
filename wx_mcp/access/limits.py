@@ -63,8 +63,12 @@ class Limiter:
                     "try again tomorrow (it resets at midnight UTC), and don't retry today"
                 )
             if len(recent) >= s.user_per_minute:
+                # not "wait and retry": a model told to wait paced itself at the limit for minutes
                 raise LimitError(
-                    f"too many calls: at most {s.user_per_minute} tool calls a minute; wait a minute before the next one"
+                    f"too many calls: at most {s.user_per_minute} tool calls a minute. Send no more calls "
+                    "for this question: answer with what you have, and tell the user the rest needs a "
+                    "narrower question. A value for each of many periods comes from one chart call "
+                    "(chart_over_time or chart_histogram), not one call per period"
                 )
             recent.append(now)
             self.today[user] = self.today.get(user, 0) + 1
