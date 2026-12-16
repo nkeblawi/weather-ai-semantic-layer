@@ -172,10 +172,11 @@ From the repo root:
 ```bash
 .cicd/deploy_mcp_cloud_run.sh             # dev
 .cicd/deploy_mcp_cloud_run.sh --env prod  # prod
+.cicd/deploy_mcp_cloud_run.sh --cache     # quick build reusing cached steps
 .cicd/deploy_mcp_cloud_run.sh --dry-run   # show what it would do, change nothing
 ```
 
-The script checks that each secret exists (by name; it never reads values), builds the image for linux/amd64 from scratch (the latest base image, no cached steps, so each deploy brings in Debian's current security fixes), pushes it tagged with the git commit and the environment (`dev` or `prod`, so the registry shows which build each service runs), and deploys it with these settings:
+The script checks that each secret exists (by name; it never reads values), builds the image for linux/amd64 from scratch (the latest base image, no cached steps, so each deploy brings in Debian's current security fixes; `--cache` skips this and reuses earlier steps, which suits a quick code or page change but brings in no new fixes), pushes it tagged with the git commit and the environment (`dev` or `prod`, so the registry shows which build each service runs), and deploys it with these settings:
 
 - **Size and scaling:** `--memory=1Gi --cpu=1 --min-instances=0 --max-instances=1`. A soak test (2026-12-13) put the stateless server at about 300-350 MB after 100 chart calls, with no memory held between calls.
 
