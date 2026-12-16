@@ -18,6 +18,7 @@ from wxcore.validation import PLOT_EXPLICIT
 
 # chart config
 PNG_WIDTH = 1080  # the app stretches charts to the page; a PNG needs a width
+PNG_SCALE = 1.4  # pixels per layout unit: charts come out about 1,580 px wide (2x was 2,258 px)
 CSV_POINTS = 24  # charts with this many points or more get a CSV (the app's button needs more than 24)
 LEGEND_NOTE = "Click a legend item to hide or show it."  # wxcore's note; a PNG has nothing to click
 CSV_HINT = (
@@ -39,7 +40,7 @@ def _png(chart: dict) -> bytes:
     """The app's chart (charts.chart_spec) as a PNG, on white at PNG_WIDTH."""
     spec = charts.chart_spec(chart)
     spec.update(width=PNG_WIDTH, background="white")
-    return vl_convert.vegalite_to_png(spec, scale=2)
+    return vl_convert.vegalite_to_png(spec, scale=PNG_SCALE)
 
 
 def _chart(tool, args: dict) -> list:
