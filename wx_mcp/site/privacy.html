@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy policy: WXAI.DEV</title>
+<style>
+  :root { --bg: #fbfaf7; --fg: #1c2430; --muted: #5b6573; --line: #e4e1da; --accent: #1f5f99; --soft: #f1efe9; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #12161c; --fg: #e6e9ee; --muted: #9aa4b2; --line: #2a313b; --accent: #7fb3e6; --soft: #1b2129; }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font: 17px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  main { max-width: 42rem; margin: 0 auto; padding: 3rem 1.25rem 4rem; }
+  .back { font-size: 0.95rem; }
+  h1 { font-size: 1.8rem; line-height: 1.2; margin: 1.2rem 0 0.3rem; }
+  .date { color: var(--muted); margin: 0 0 1.8rem; }
+  h2 { font-size: 1.12rem; margin: 2.2rem 0 0.5rem; }
+  p, li { margin: 0.5rem 0; }
+  ul { padding-left: 1.3rem; }
+  a { color: var(--accent); }
+  .summary { background: var(--soft); border-radius: 8px; padding: 0.9rem 1.1rem; }
+  table { width: 100%; border-collapse: collapse; margin: 0.8rem 0; font-size: 0.95rem; }
+  th, td { text-align: left; vertical-align: top; padding: 0.55rem 0.6rem; border-bottom: 1px solid var(--line); }
+  th { font-weight: 600; }
+  footer { margin-top: 3rem; padding-top: 1.2rem; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.92rem; }
+</style>
+</head>
+<body>
+<main>
+
+<a class="back" href="/">&larr; WXAI.DEV</a>
+<h1>Privacy policy</h1>
+<p class="date">Effective December 10, 2026</p>
+
+<p class="summary">In short: you sign in so the server can count your calls. It keeps your user ID next to each call for 30 days, never your questions or conversations, and never sells or shares your data.</p>
+
+<h2>Who runs this</h2>
+<p>WXAI.DEV (the MCP server at <code>mcp.wxai.dev</code>) is a personal, non-commercial project run by Nabeel Keblawi. Questions about this policy or your data: <a href="mailto:kebnab@gmail.com">kebnab@gmail.com</a>.</p>
+
+<h2>What is collected</h2>
+<table>
+  <tr><th>What</th><th>When and why</th><th>Kept</th></tr>
+  <tr>
+    <td>Email address, name and profile picture</td>
+    <td>When you sign in, through our sign-in provider, WorkOS. If you sign in with Google, GitHub or Microsoft, only your basic profile (email, name and profile picture) is shared, never your password or other account data. Used only to identify your account.</td>
+    <td>Until you ask us to delete your account</td>
+  </tr>
+  <tr>
+    <td>Usage record per tool call: your user ID, the tool's name, whether it succeeded, how long it took, and the time</td>
+    <td>Each time your assistant calls the server. Used to enforce the call limits and to spot abuse.</td>
+    <td>30 days</td>
+  </tr>
+  <tr>
+    <td>Error messages</td>
+    <td>When a call fails, the server logs the error so it can be fixed. An error message can repeat part of the request, such as a month or a place name.</td>
+    <td>30 days</td>
+  </tr>
+  <tr>
+    <td>Request logs: IP address, browser or app name, the address requested, and the time</td>
+    <td>Recorded by our hosting provider, Google Cloud, for every request, for security and troubleshooting.</td>
+    <td>30 days</td>
+  </tr>
+  <tr>
+    <td>Chart data</td>
+    <td>Each chart's data is held in the server's memory so you can download it from the link your assistant shows.</td>
+    <td>1 hour</td>
+  </tr>
+</table>
+
+<h2>What is not collected</h2>
+<ul>
+  <li>Your conversations with your assistant. The server never sees them, only the tool calls your assistant decides to make.</li>
+  <li>The questions or details of your tool calls, beyond what an error message may repeat.</li>
+  <li>Cookies or trackers. These pages set none, and there are no ads or analytics.</li>
+</ul>
+<p>Your AI assistant (for example Claude or ChatGPT) handles your conversation, including the results this server returns, under its own privacy policy.</p>
+
+<h2>Google user data</h2>
+<p>If you sign in with Google, WXAI.DEV asks Google only for your basic profile: your email address, name and profile picture (Google's <code>openid</code>, <code>email</code> and <code>profile</code> permissions). It never gets access to your Gmail, Drive, contacts, calendar or any other Google data.</p>
+<ul>
+  <li><b>Use:</b> only to create your WXAI.DEV account, identify you when you sign in again, and give your calls a user ID for the call limits. Never for advertising, never sold, and never used to train AI models.</li>
+  <li><b>Storage:</b> kept by WorkOS as your account record. The server itself never stores your email, name or picture; it sees only the user ID.</li>
+  <li><b>Sharing:</b> with no one beyond WorkOS, which runs sign-in for WXAI.DEV.</li>
+  <li><b>Deletion:</b> deleted with your account (see "Your choices" below). You can also remove WXAI.DEV's access at any time in your Google Account, under Security, Your connections to third-party apps &amp; services.</li>
+</ul>
+
+<h2>How it's protected</h2>
+<ul>
+  <li>Every connection is encrypted with HTTPS. Browsers never use plain HTTP for a <code>.dev</code> address, and any plain HTTP request is redirected to HTTPS.</li>
+  <li>WorkOS and Google Cloud encrypt stored data.</li>
+  <li>The server's own credentials are kept in Google Cloud Secret Manager, each readable only by the service that uses it, and its database account can only read weather data, never account information.</li>
+  <li>Only the project owner can read the logs.</li>
+</ul>
+<p>No system is perfectly secure. If you think something is wrong, email the address above.</p>
+
+<h2>How it's shared</h2>
+<p>Your data is never sold, rented or used for advertising. It's handled only by the services that run the server:</p>
+<ul>
+  <li><b>WorkOS</b>: sign-in and accounts.</li>
+  <li><b>Google Cloud</b>: hosting and logs (in the United States).</li>
+  <li><b>Databricks</b>: runs the weather queries. Queries contain only weather terms (a station, a measurement, dates), never who asked.</li>
+</ul>
+<p>We may disclose information if the law requires it.</p>
+
+<h2>Blocking</h2>
+<p>To stop abuse, an account's user ID can be put on a blocklist, which refuses its calls. It stays there until it's removed.</p>
+
+<h2>Your choices</h2>
+<ul>
+  <li><b>Stop using the server:</b> remove the connector from your assistant. No new records are made, and existing ones expire within 30 days.</li>
+  <li><b>Delete your account:</b> email <a href="mailto:kebnab@gmail.com">kebnab@gmail.com</a> from the address you signed in with. We delete your account within 30 days; usage and request logs expire on their own within 30 days.</li>
+  <li><b>Ask what we hold:</b> email the same address.</li>
+</ul>
+
+<h2>Children</h2>
+<p>This service isn't directed at children under 13, and we don't knowingly collect their data.</p>
+
+<h2>Changes</h2>
+<p>If this policy changes, the new version will be posted here with a new effective date. If a change affects how Google user data or other personal data is used, we'll email you at the address you signed in with before the change takes effect.</p>
+
+<footer>WXAI.DEV &middot; <a href="/">Home</a></footer>
+
+</main>
+</body>
+</html>

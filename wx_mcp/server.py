@@ -13,7 +13,7 @@ from dotenv import load_dotenv
 from mcp.server import MCPServer
 from mcp.server.auth.settings import AuthSettings
 from mcp.server.transport_security import TransportSecuritySettings
-from wx_mcp import prompts, resources
+from wx_mcp import pages, prompts, resources
 from wx_mcp.access import auth, blocklist, limits
 from wx_mcp.access import logger as usage_log
 from wx_mcp.access import settings as config
@@ -73,7 +73,7 @@ def build(settings: config.Settings | None = None) -> MCPServer:
     # events (its tools and resources don't change while it runs), and an open listen stream
     # would hold each connection, and a Cloud Run instance, for up to the 5-minute request limit
     server = MCPServer(name="weather", instructions=INSTRUCTIONS, subscriptions=False, **sign_in)
-    for module in (queries, charts, resources, prompts):
+    for module in (queries, charts, resources, prompts, pages):
         module.register(server)
     return server
 

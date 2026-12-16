@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WXAI.DEV: weather history for AI assistants</title>
+<meta name="description" content="An MCP server that answers questions about past weather at 44 airport weather stations in the US and Canada, from Claude, ChatGPT and other AI assistants.">
+<style>
+  :root {
+    --bg: #fbfaf7; --fg: #1c2430; --muted: #5b6573; --line: #e4e1da;
+    --accent: #1f5f99; --accent-soft: #e8f0f8; --code: #f1efe9;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12161c; --fg: #e6e9ee; --muted: #9aa4b2; --line: #2a313b;
+      --accent: #7fb3e6; --accent-soft: #1a2633; --code: #1b2129;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font: 17px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  main { max-width: 42rem; margin: 0 auto; padding: 3.5rem 1.25rem 4rem; }
+  header { display: flex; align-items: center; gap: 0.9rem; margin-bottom: 0.4rem; }
+  header svg { flex: none; }
+  h1 { font-size: 1.9rem; line-height: 1.2; margin: 0; letter-spacing: -0.01em; }
+  .lede { font-size: 1.15rem; color: var(--muted); margin: 0.6rem 0 2.2rem; }
+  h2 { font-size: 1.15rem; margin: 2.4rem 0 0.6rem; }
+  p, li { margin: 0.5rem 0; }
+  ul, ol { padding-left: 1.3rem; }
+  a { color: var(--accent); }
+  .address {
+    display: block; margin: 0.8rem 0 0.4rem; padding: 0.8rem 1rem; border-radius: 8px;
+    background: var(--accent-soft); font: 600 1.05rem ui-monospace, SFMono-Regular, Menlo, monospace;
+    word-break: break-all;
+  }
+  code { background: var(--code); padding: 0.1rem 0.35rem; border-radius: 4px; font-size: 0.92em; }
+  .examples li { list-style: none; margin-left: -1.3rem; padding: 0.45rem 0.8rem; border-left: 3px solid var(--line); }
+  .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0.8rem; margin: 1rem 0; }
+  .facts div { border: 1px solid var(--line); border-radius: 8px; padding: 0.7rem 0.9rem; }
+  .facts b { display: block; font-size: 1.35rem; }
+  .facts span { color: var(--muted); font-size: 0.9rem; }
+  figure { margin: 1.2rem 0 1.6rem; }
+  figure a { display: block; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 0.5rem; }
+  figure img { display: block; width: 100%; height: auto; }
+  figcaption { margin-top: 0.5rem; color: var(--muted); font-size: 0.92rem; }
+  figcaption q { color: var(--fg); font-style: italic; }
+  footer { margin-top: 3rem; padding-top: 1.2rem; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.92rem; }
+  footer a { margin-right: 1.2rem; }
+</style>
+</head>
+<body>
+<main>
+
+<header>
+  <svg width="44" height="44" viewBox="0 0 64 64" aria-hidden="true">
+    <rect width="64" height="64" rx="14" fill="#1f5f99"/>
+    <rect x="12" y="36" width="7" height="16" rx="2" fill="#a9cdf0"/>
+    <rect x="23" y="28" width="7" height="24" rx="2" fill="#a9cdf0"/>
+    <rect x="34" y="32" width="7" height="20" rx="2" fill="#a9cdf0"/>
+    <rect x="45" y="20" width="7" height="32" rx="2" fill="#f5b041"/>
+    <circle cx="48.5" cy="13" r="4" fill="#f5b041"/>
+  </svg>
+  <h1>WXAI.DEV</h1>
+</header>
+<p class="lede">Weather history for AI assistants. Ask Claude, ChatGPT or another assistant about past weather, and it answers from real station records instead of guessing.</p>
+
+<div class="facts">
+  <div><b>44</b><span>airport weather stations, 39 in the US and 5 in Canada</span></div>
+  <div><b>1851</b><span>earliest record (Washington, DC)</span></div>
+  <div><b>1-3 days</b><span>behind today; past weather only, no forecasts</span></div>
+</div>
+
+<h2>Connect</h2>
+<p>This is a remote MCP server. Add this address to your assistant as a connector:</p>
+<code class="address">https://mcp.wxai.dev/mcp</code>
+<ul>
+  <li><b>Claude</b> (claude.ai and the Claude apps): Settings, Connectors, Add custom connector. Paste the address, then sign in when asked.</li>
+  <li><b>ChatGPT:</b> Settings, Apps &amp; Connectors, then create a connector with the address (custom connectors may need developer mode turned on). Sign in when asked.</li>
+  <li><b>Other MCP clients:</b> use the address with Streamable HTTP and OAuth sign-in.</li>
+</ul>
+<p>Sign in with email, Google, GitHub or Microsoft. Signing in only gives the server a user ID to count calls by; see the <a href="/privacy">privacy policy</a>.</p>
+
+<h2>What you can ask</h2>
+<ul class="examples">
+  <li>What was the hottest day on record in Denver?</li>
+  <li>How many days hit 90°F at Dulles last summer?</li>
+  <li>Plot each July's average high in Chicago since 1990.</li>
+  <li>Show a histogram of each January's heating degree days in Boston.</li>
+  <li>Compare this winter's snowfall in Montreal with the last 30 winters.</li>
+</ul>
+<p>Any other town is answered from the nearest of the 44 stations, and the answer says which one.</p>
+
+<h2>Charts</h2>
+<p>Ask for a plot and the server draws it from the records, so the chart shows exactly the numbers the answer used. Each chart comes with a link to download its data as CSV.</p>
+<figure>
+  <a href="img/climograph.webp"><img src="img/climograph.webp" width="1200" height="462" loading="lazy" alt="Climograph for Dulles Airport, Sterling, Virginia, from the 1991-2020 normals: average highs rise from about 43°F in January to 88°F in July, average lows from about 25°F to 66°F, and monthly precipitation bars range from about 2.6 inches in February to 4.7 inches in May."></a>
+  <figcaption><q>Plot a climograph for Dulles.</q> The typical year: monthly average highs and lows, and rainfall, over 1991-2020.</figcaption>
+</figure>
+<figure>
+  <a href="img/summer_highs.webp"><img src="img/summer_highs.webp" width="1200" height="414" loading="lazy" alt="Line chart of the average summer high temperature at Dulles Airport, Sterling, Virginia, each summer from 1962 to 2026, ranging from about 82 to 89.5°F, with a dotted trend line rising from about 84.5 to 87°F."></a>
+  <figcaption><q>Chart the average summer high at Dulles each year, with a trend line.</q> One point per summer, 1962 to 2026.</figcaption>
+</figure>
+<figure>
+  <a href="img/climate_2025.webp"><img src="img/climate_2025.webp" width="1200" height="471" loading="lazy" alt="Climate graph for Dulles Airport in 2025: each day's high and low as a bar, over the 1991-2020 normal range and the range of record highs and lows, with one record high set in late June."></a>
+  <figcaption><q>Show a climate graph for Dulles in 2025.</q> Each day's high and low against the 1991-2020 normals and the records.</figcaption>
+</figure>
+
+<h2>Fair use</h2>
+<p>The server is free and runs on a small budget, so each person gets up to 10 tool calls a minute and 200 a day, and the server has a shared daily limit. Limits reset at midnight UTC.</p>
+
+<h2>Where the data comes from</h2>
+<p>Daily observations from NOAA's Global Historical Climatology Network (GHCN-Daily), with the most recent days from the Applied Climate Information System (ACIS). Normals and trends are computed from the station's own raw records, so they can differ slightly from NOAA's official figures. This project isn't affiliated with NOAA.</p>
+
+<footer>
+  <a href="/privacy">Privacy policy</a>
+  <a href="https://github.com/nkeblawi/weather-ai-semantic-layer">Source code</a>
+  <a href="https://weather-obs-chat.streamlit.app/">Chat app</a>
+</footer>
+
+</main>
+</body>
+</html>
