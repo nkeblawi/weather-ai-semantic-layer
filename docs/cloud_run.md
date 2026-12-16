@@ -157,7 +157,7 @@ In the commands below, `CLIENT_ID` stands for the prod MCP principal's client ID
 
 9. **Turn on social sign-in in WorkOS production.** Unlike staging, production can't borrow WorkOS's shared credentials: each provider needs our own OAuth app, with the redirect URI shown on that provider's WorkOS page, and its client ID and secret pasted back into WorkOS.
 
-   - **Google:** in the Google Cloud project, Google Auth Platform: a consent screen (External audience, app name and support email, `workos.com` under authorized domains), then a Web application client. Publishing the app for everyone needs a home page and a privacy policy; until then it's in Testing, so only the test users listed on its Audience page can sign in with Google.
+   - **Google:** in the Google Cloud project, Google Auth Platform: a consent screen (External audience, app name and support email, `workos.com` under authorized domains), then a Web application client. To let anyone sign in, publish it: on Branding, the home page (`https://mcp.wxai.dev/`) and privacy policy (`https://mcp.wxai.dev/privacy`), both served by the server itself (`wx_mcp/pages.py`), with the app's domain (`wxai.dev`) added under authorized domains and no logo (a logo starts Google's brand verification); then Audience, Publish app. With only the basic `openid`, `email` and `profile` scopes it needs no verification. Until it's published it stays in Testing, where only the test users listed on its Audience page can sign in with Google.
 
    - **GitHub:** Settings, Developer settings, OAuth Apps, New OAuth App, with homepage `https://mcp.wxai.dev` and the WorkOS callback URL. Its secret doesn't expire.
 
