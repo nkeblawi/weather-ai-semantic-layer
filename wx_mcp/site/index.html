@@ -41,6 +41,7 @@
   .facts div { border: 1px solid var(--line); border-radius: 8px; padding: 0.7rem 0.9rem; }
   .facts b { display: block; font-size: 1.35rem; }
   .facts span { color: var(--muted); font-size: 0.9rem; }
+  .note { border-left: 3px solid var(--accent); padding: 0.3rem 0 0.3rem 0.9rem; color: var(--muted); }
   figure { margin: 1.2rem 0 1.6rem; }
   figure a { display: block; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 0.5rem; }
   figure img { display: block; width: 100%; height: auto; }
@@ -77,7 +78,7 @@
 <code class="address">https://mcp.wxai.dev/mcp</code>
 <ul>
   <li><b>Claude</b> (claude.ai and the Claude apps): Settings, Connectors, Add custom connector. Paste the address, then sign in when asked.</li>
-  <li><b>ChatGPT:</b> Settings, Apps &amp; Connectors, then create a connector with the address (custom connectors may need developer mode turned on). Sign in when asked.</li>
+  <li><b>ChatGPT:</b> Settings, Apps &amp; Connectors, then create a connector with the address (custom connectors may need developer mode turned on). Sign in when asked. Answers and CSV links work, but charts don't display in ChatGPT yet (see Charts).</li>
   <li><b>Other MCP clients:</b> use the address with Streamable HTTP and OAuth sign-in.</li>
 </ul>
 <p>Sign in with email, Google, GitHub or Microsoft. Signing in only gives the server a user ID to count calls by; see the <a href="/privacy">privacy policy</a>.</p>
@@ -94,6 +95,7 @@
 
 <h2>Charts</h2>
 <p>Ask for a plot and the server draws it from the records, so the chart shows exactly the numbers the answer used. Each chart comes with a link to download its data as CSV.</p>
+<p class="note"><b>For charts, use Claude</b> (claude.ai or the Claude apps). ChatGPT and Gemini don't display them yet: they answer with the same numbers and the CSV link, but show no picture. A way to open charts from those assistants is planned for a future version.</p>
 <figure>
   <a href="img/denver_climograph.webp"><img src="img/denver_climograph.webp" width="1200" height="461" loading="lazy" alt="Climograph for Denver International Airport from the 1991-2020 normals: average highs rise from about 44°F in winter to 90°F in July, average lows from about 18°F to 60°F, and monthly snowfall bars peak at about 10 inches in December, with none from June to August."></a>
   <figcaption><q>Show the climate of Denver with snowfall.</q> The typical year: monthly average highs and lows, and snowfall, over 1991-2020.</figcaption>
