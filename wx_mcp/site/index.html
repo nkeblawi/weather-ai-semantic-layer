@@ -26,7 +26,7 @@
   header svg { flex: none; }
   h1 { font-size: 1.9rem; line-height: 1.2; margin: 0; letter-spacing: -0.01em; }
   .lede { font-size: 1.15rem; color: var(--muted); margin: 0.6rem 0 2.2rem; }
-  h2 { font-size: 1.15rem; margin: 2.4rem 0 0.6rem; }
+  h2 { font-size: 1.5rem; margin: 2.4rem 0 0.6rem; }
   p, li { margin: 0.5rem 0; }
   ul, ol { padding-left: 1.3rem; }
   a { color: var(--accent); }
@@ -36,6 +36,22 @@
     word-break: break-all;
   }
   code { background: var(--code); padding: 0.1rem 0.35rem; border-radius: 4px; font-size: 0.92em; }
+  .tabs { margin: 1.2rem 0 1rem; }
+  .tabs > input { position: absolute; opacity: 0; pointer-events: none; }
+  .tabs > label {
+    display: inline-block; padding: 0.5rem 1rem; margin-right: 0.2rem; cursor: pointer; font-weight: 600;
+    color: var(--muted); border: 1px solid var(--line); border-bottom: none; border-radius: 8px 8px 0 0;
+  }
+  .tabs > input:checked + label { color: var(--fg); background: var(--accent-soft); border-color: var(--accent); }
+  .tabs > input:focus-visible + label { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* all panels share one grid cell, so the box is always as tall as the longest one and the page below
+     doesn't move when the tab changes; hidden panels keep their space but are invisible and unreadable */
+  .tabs .panels { display: grid; border: 1px solid var(--line); border-radius: 0 8px 8px 8px; }
+  .tabs .panel { grid-area: 1 / 1; visibility: hidden; padding: 0.4rem 1.2rem 0.8rem; }
+  #tab-claude:checked ~ .panels #panel-claude, #tab-chatgpt:checked ~ .panels #panel-chatgpt,
+  #tab-gemini:checked ~ .panels #panel-gemini { visibility: visible; }
+  .panel ol { padding-left: 1.4rem; }
+  .panel .where { color: var(--muted); font-size: 0.92rem; }
   .examples li { list-style: none; margin-left: -1.3rem; padding: 0.45rem 0.8rem; border-left: 3px solid var(--line); }
   .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0.8rem; margin: 1rem 0; }
   .facts div { border: 1px solid var(--line); border-radius: 8px; padding: 0.7rem 0.9rem; }
@@ -76,11 +92,51 @@
 <h2>Connect</h2>
 <p>This is a remote MCP server. Add this address to your assistant as a connector:</p>
 <code class="address">https://mcp.wxai.dev/mcp</code>
-<ul>
-  <li><b>Claude</b> (claude.ai and the Claude apps): Settings, Connectors, Add custom connector. Paste the address, then sign in when asked.</li>
-  <li><b>ChatGPT:</b> Settings, Apps &amp; Connectors, then create a connector with the address (custom connectors may need developer mode turned on). Sign in when asked. Answers and CSV links work, but charts don't display in ChatGPT yet (see Charts).</li>
-  <li><b>Other MCP clients:</b> use the address with Streamable HTTP and OAuth sign-in.</li>
-</ul>
+<div class="tabs">
+  <input type="radio" name="assistant" id="tab-claude" checked>
+  <label for="tab-claude">Claude</label>
+  <input type="radio" name="assistant" id="tab-chatgpt">
+  <label for="tab-chatgpt">ChatGPT</label>
+  <input type="radio" name="assistant" id="tab-gemini">
+  <label for="tab-gemini">Gemini</label>
+
+  <div class="panels">
+  <section class="panel" id="panel-claude" aria-label="Connect from Claude">
+    <p class="where">claude.ai, and the Claude desktop and mobile apps. The free plan allows one custom connector. Charts show in the chat.</p>
+    <ol>
+      <li>On claude.ai, open <b>Customize</b>, then <b>Connectors</b> (on older layouts: <b>Settings</b>, <b>Connectors</b>).</li>
+      <li>Click <b>Add</b> and choose <b>Add custom connector</b>.</li>
+      <li>Name it <code>WXAI.DEV</code>, paste the address above, and click <b>Add</b>.</li>
+      <li>Click <b>Connect</b> and sign in when asked.</li>
+      <li>Ask a weather question in a new chat. The first time, Claude may ask permission to use the connector's tools.</li>
+    </ol>
+    <p class="where">Claude Code: run <code>claude mcp add --transport http wxai https://mcp.wxai.dev/mcp</code>, then <code>/mcp</code> to sign in. A terminal can't show charts; you still get the numbers and CSV links.</p>
+  </section>
+
+  <section class="panel" id="panel-chatgpt" aria-label="Connect from ChatGPT">
+    <p class="where">chatgpt.com, on a paid plan. Answers and CSV links work, but charts don't display in ChatGPT yet (see Charts).</p>
+    <ol>
+      <li>Open <b>Settings</b>, then <b>Apps</b> (on some accounts: <b>Apps &amp; Connectors</b>), then <b>Advanced settings</b>, and turn on <b>Developer mode</b>. On a work account, an admin may need to allow it first.</li>
+      <li>Back on the Apps page, click <b>Create</b> to add a custom connector.</li>
+      <li>Name it <code>WXAI.DEV</code>, paste the address above, choose <b>OAuth</b> for authentication, confirm that you trust the server, and click <b>Create</b>.</li>
+      <li>Sign in when asked.</li>
+      <li>In a new chat, open the <b>+</b> menu, choose <b>Developer mode</b>, turn on <b>WXAI.DEV</b>, and ask a weather question.</li>
+    </ol>
+  </section>
+
+  <section class="panel" id="panel-gemini" aria-label="Connect from Gemini">
+    <p class="where">gemini.google.com with a personal Google account. Add the connector on a computer; it then works in the Gemini mobile app too. Answers and CSV links work, but charts don't display in Gemini yet (see Charts).</p>
+    <ol>
+      <li>On gemini.google.com, open <b>Customize</b>, then <b>Connectors</b> (on older layouts: <b>Settings</b>, <b>Connected apps</b>).</li>
+      <li>Click <b>Custom</b> to add a custom connector.</li>
+      <li>Name it <code>WXAI.DEV</code> and paste the address above. Leave the client ID and secret empty: the server registers Gemini on its own.</li>
+      <li>Sign in when asked.</li>
+      <li>Ask a weather question in a new chat.</li>
+    </ol>
+  </section>
+  </div>
+</div>
+<p>Other MCP clients: use the address with Streamable HTTP and OAuth sign-in. Menu names in these assistants change often; if a step doesn't match what you see, look for "connectors" or "custom MCP" in its settings.</p>
 <p>Sign in with email, Google, GitHub or Microsoft. Signing in only gives the server a user ID to count calls by; see the <a href="/privacy">privacy policy</a>.</p>
 
 <h2>What you can ask</h2>
