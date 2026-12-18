@@ -1,0 +1,6 @@
+# Streamlit settings for the app (read from the repo root, where Community Cloud runs it)
+
+[client]
+# An uncaught error shows users a generic message, not its type, message or traceback
+# (which can reveal file paths and hostnames); the full error still goes to the app's logs
+showErrorDetails = "none"

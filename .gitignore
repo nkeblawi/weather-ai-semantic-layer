@@ -1,6 +1,11 @@
 # Secrets
 .env
 .env.*
+.databrickscfg
+
+# Streamlit: everything local (secrets.toml, credentials) stays out; only the app's settings are committed
+.streamlit/*
+!.streamlit/config.toml
 
 # MCP server blocklist (user IDs)
 blocklist.txt
