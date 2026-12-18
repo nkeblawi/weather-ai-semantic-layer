@@ -1,0 +1,15 @@
+# Checks that run on every `git commit` (turn on once per clone: `pre-commit install`).
+# gitleaks refuses a commit whose staged changes contain something that looks like a secret
+# (API keys, tokens, client secrets, private keys), with the secret redacted in its output.
+# It uses the gitleaks on your PATH (`brew install gitleaks`), so nothing is downloaded.
+# A false alarm: add `# gitleaks:allow` to that line. Skip once on purpose: `git commit --no-verify`.
+
+repos:
+  - repo: local
+    hooks:
+      - id: gitleaks
+        name: gitleaks (no secrets in commits)
+        entry: gitleaks git --pre-commit --staged --redact --no-banner --verbose
+        language: system
+        pass_filenames: false
+        always_run: true
