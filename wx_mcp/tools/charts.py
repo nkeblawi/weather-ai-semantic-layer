@@ -3,6 +3,8 @@ The chart tools: the app's chart as a PNG, the numbers the client's model may
 quote, and a CSV link when the chart has many points.
 """
 
+from contextvars import ContextVar
+
 import vl_convert
 from mcp.server.mcpserver import Image
 from mcp.server.mcpserver.exceptions import ToolError
@@ -37,7 +39,10 @@ CSV_HINT = (
     "rebuild or retype the data yourself: if you can't pass a link on, say so"
 )
 
-# some apps (ChatGPT, Gemini) don't show a tool's image, and their models think they did: always link it
+# whether the calling app shows a tool's image (set per request by note_client): Claude does; ChatGPT
+# and Gemini don't, and their models think they did, so they always get a link (Claude doesn't: told to
+# link, it stopped showing the chart)
+SHOWS_IMAGES = ContextVar("shows_images", default=True)
 CHART_HINT = (
     "always give the user the chart_links as they are, so they can open each chart in a browser "
     "(each works for an hour), even if you showed the image; never say a chart is shown above"
@@ -108,10 +113,10 @@ def _chart(tool, args: dict) -> list:
     ]
 
     pngs = [_png(c) for c in drawn]
-    result = {
-        "summaries": series.phrasing_summaries(series_list),
-        "chart_links": [chart_link(prefix, n, png) for n, png in enumerate(pngs, 1)],
-    }
+    result = {"summaries": series.phrasing_summaries(series_list)}
+    linked = not SHOWS_IMAGES.get()
+    if linked:
+        result["chart_links"] = [chart_link(prefix, n, png) for n, png in enumerate(pngs, 1)]
     if links:
         result["csv_links"] = [download_url(link) for link in links]
 
@@ -121,10 +126,20 @@ def _chart(tool, args: dict) -> list:
     )
     if notes:
         result["notes"] = list(notes)
-    steps = [RECENT_HINT] * _recent(queries) + [CHART_HINT] + [CSV_HINT] * bool(links)
-    result["next_steps"] = "; ".join(steps)
+    steps = [RECENT_HINT] * _recent(queries) + [CHART_HINT] * linked + [CSV_HINT] * bool(links)
+    if steps:
+        result["next_steps"] = "; ".join(steps)
 
     return [*(Image(data=png, format="png") for png in pngs), result, *links]
+
+
+async def note_client(ctx, call_next):
+    """Server middleware: notes whether this request's app shows images, from its User-Agent."""
+    # no HTTP request: a local app (stdio, tests); Claude's requests say Claude-User
+    request = getattr(ctx, "request", None)
+    agent = request.headers.get("user-agent", "") if request is not None else "Claude"
+    SHOWS_IMAGES.set(agent.startswith("Claude"))
+    return await call_next(ctx)
 
 
 def _ranking_chart(tool, args: dict) -> list:
@@ -144,15 +159,18 @@ def _ranking_chart(tool, args: dict) -> list:
     # e.g. DEN_events: the station's code (ghcn_id if none), then the tool
     sid = query["station_id"]
     png = _png(chart)
-    payload["chart_links"] = [
-        chart_link(f"{stations[sid].get('iata') or sid}_{tool.__name__}", 1, png)
-    ]
+    linked = not SHOWS_IMAGES.get()
+    if linked:
+        payload["chart_links"] = [
+            chart_link(f"{stations[sid].get('iata') or sid}_{tool.__name__}", 1, png)
+        ]
     steps = (
         [RECENT_HINT] * _recent([query])
-        + [CHART_HINT]
+        + [CHART_HINT] * linked
         + [TIES_HINT] * bool(payload.get("rows_truncated"))
     )
-    payload["next_steps"] = "; ".join(steps)
+    if steps:
+        payload["next_steps"] = "; ".join(steps)
     return [Image(data=png, format="png"), payload]
 
 

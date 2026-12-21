@@ -79,6 +79,7 @@ def build(settings: config.Settings | None = None) -> MCPServer:
     )
     for module in (queries, charts, resources, prompts, pages):
         module.register(server)
+    server.middleware.append(charts.note_client)
     return server
 
 
