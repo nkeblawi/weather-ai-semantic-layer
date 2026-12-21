@@ -17,7 +17,7 @@ from wx_mcp.helpers import (
     _recent,
     _warehouse,
 )
-from wx_mcp.resources import _csv_link, download_url
+from wx_mcp.resources import _csv_link, chart_link, download_url
 from wxcore import answers, charts, db, series, tools
 from wxcore.validation import PLOT_EXPLICIT
 
@@ -35,6 +35,12 @@ LEGEND_NOTE = "Click a legend item to hide or show it."  # wxcore's note; a PNG 
 CSV_HINT = (
     "give the user the csv_links to download the chart's data (each works for an hour); never "
     "rebuild or retype the data yourself: if you can't pass a link on, say so"
+)
+
+# some apps (ChatGPT, Gemini) don't show a tool's image, and their models think they did: always link it
+CHART_HINT = (
+    "always give the user the chart_links as they are, so they can open each chart in a browser "
+    "(each works for an hour), even if you showed the image; never say a chart is shown above"
 )
 NO_DATA = (
     "no observations for this station and period: check the period is within the station's record, "
@@ -101,7 +107,11 @@ def _chart(tool, args: dict) -> list:
         if sum(len(s["points"]) for s in c["series"]) >= CSV_POINTS
     ]
 
-    result = {"summaries": series.phrasing_summaries(series_list)}
+    pngs = [_png(c) for c in drawn]
+    result = {
+        "summaries": series.phrasing_summaries(series_list),
+        "chart_links": [chart_link(prefix, n, png) for n, png in enumerate(pngs, 1)],
+    }
     if links:
         result["csv_links"] = [download_url(link) for link in links]
 
@@ -111,10 +121,10 @@ def _chart(tool, args: dict) -> list:
     )
     if notes:
         result["notes"] = list(notes)
-    if steps := [RECENT_HINT] * _recent(queries) + [CSV_HINT] * bool(links):
-        result["next_steps"] = "; ".join(steps)
+    steps = [RECENT_HINT] * _recent(queries) + [CHART_HINT] + [CSV_HINT] * bool(links)
+    result["next_steps"] = "; ".join(steps)
 
-    return [*(Image(data=_png(c), format="png") for c in drawn), result, *links]
+    return [*(Image(data=png, format="png") for png in pngs), result, *links]
 
 
 def _ranking_chart(tool, args: dict) -> list:
@@ -131,12 +141,19 @@ def _ranking_chart(tool, args: dict) -> list:
     chart = answers.ranking_chart(payload, table)
     if chart["notes"]:
         payload["notes"] = chart["notes"]
-    steps = [RECENT_HINT] * _recent([query]) + [TIES_HINT] * bool(
-        payload.get("rows_truncated")
+    # e.g. DEN_events: the station's code (ghcn_id if none), then the tool
+    sid = query["station_id"]
+    png = _png(chart)
+    payload["chart_links"] = [
+        chart_link(f"{stations[sid].get('iata') or sid}_{tool.__name__}", 1, png)
+    ]
+    steps = (
+        [RECENT_HINT] * _recent([query])
+        + [CHART_HINT]
+        + [TIES_HINT] * bool(payload.get("rows_truncated"))
     )
-    if steps:
-        payload["next_steps"] = "; ".join(steps)
-    return [Image(data=_png(chart), format="png"), payload]
+    payload["next_steps"] = "; ".join(steps)
+    return [Image(data=png, format="png"), payload]
 
 
 # ---------------------------------------------------------------------------
@@ -176,7 +193,8 @@ def chart_over_time(
     - trend adds a trend line; against_normal overlay or anomaly compares with the 1991-2020
       normals (or baseline).
     - Returns the chart as a PNG: show it to the user. Describe it from summaries, never guessing
-      at points. csv_links, when present, are for the user to download: pass them on as given,
+      at points. chart_links (to open the chart) and csv_links, when present, are for the user:
+      pass them on as given,
       and never rebuild the data yourself.
     e.g. metric TMAX, grain year, trend true.
     """
@@ -205,7 +223,8 @@ def chart_climatology(
     - station_2 / station_3 compare stations, metric_2 adds a metric: one line each (at most 4
       lines: stations x metrics).
     - Returns the chart as a PNG: show it to the user. Describe it from summaries, never guessing
-      at points. csv_links, when present, are for the user to download: pass them on as given,
+      at points. chart_links (to open the chart) and csv_links, when present, are for the user:
+      pass them on as given,
       and never rebuild the data yourself.
     e.g. metric TMAX, metric_2 TMIN, by month, normal true.
     """
@@ -236,7 +255,8 @@ def chart_count_days(
     - trend adds a trend line; against_normal compares with the 1991-2020 normals (or baseline).
     - One station only. No period: the whole record.
     - Returns the chart as a PNG: show it to the user. Describe it from summaries, never guessing
-      at points. csv_links, when present, are for the user to download: pass them on as given,
+      at points. chart_links (to open the chart) and csv_links, when present, are for the user:
+      pass them on as given,
       and never rebuild the data yourself.
     e.g. per year, metric TMAX, threshold_operator >=, threshold_value 90, trend true.
     """
@@ -260,7 +280,8 @@ def chart_odds(
     - Give a condition or a metric with threshold_operator and threshold_value, not both.
     - One station only. No period: the whole record.
     - Returns the chart as a PNG: show it to the user. Describe it from summaries, never guessing
-      at points. csv_links, when present, are for the user to download: pass them on as given,
+      at points. chart_links (to open the chart) and csv_links, when present, are for the user:
+      pass them on as given,
       and never rebuild the data yourself.
     e.g. by week, condition measurable_snow.
     """
@@ -289,7 +310,8 @@ def chart_dates_by_year(
       Snowfall is grouped by snow season (July-June): leave half_year blank.
     - trend adds a trend line. One station only. No period: the whole record.
     - Returns the chart as a PNG: show it to the user. Describe it from summaries, never guessing
-      at points. csv_links, when present, are for the user to download: pass them on as given,
+      at points. chart_links (to open the chart) and csv_links, when present, are for the user:
+      pass them on as given,
       and never rebuild the data yourself.
     e.g. which growing_season, trend true.
     """
@@ -316,7 +338,8 @@ def chart_histogram(
       season's months give that season.
     - One station only. No period: the whole record.
     - Returns the chart as a PNG: show it to the user. Describe it from summaries, never guessing
-      at points. csv_links, when present, are for the user to download: pass them on as given,
+      at points. chart_links (to open the chart) and csv_links, when present, are for the user:
+      pass them on as given,
       and never rebuild the data yourself.
     e.g. metric TMAX, months [7].
     """
@@ -335,7 +358,8 @@ def chart_climate_graph(
     - A period of up to a year; no period: this year to date.
     - One station only. Normals are 1991-2020 unless baseline is given.
     - Returns the chart as a PNG: show it to the user. Describe it from summaries, never guessing
-      at points. csv_links, when present, are for the user to download: pass them on as given,
+      at points. chart_links (to open the chart) and csv_links, when present, are for the user:
+      pass them on as given,
       and never rebuild the data yourself.
     e.g. period {"kind": "absolute_year", "year": 2024}.
     """
@@ -360,7 +384,8 @@ def chart_running_total(
     - No period: this year (or snow season for SNOW) to date.
     - against_normal adds the normal accumulation (1991-2020, or baseline). One station only.
     - Returns the chart as a PNG: show it to the user. Describe it from summaries, never guessing
-      at points. csv_links, when present, are for the user to download: pass them on as given,
+      at points. chart_links (to open the chart) and csv_links, when present, are for the user:
+      pass them on as given,
       and never rebuild the data yourself.
     e.g. metric SNOW, period {"kind": "snow_season", "year": 2010}, period_2 {"kind": "snow_season", "year": 2025}.
     """
@@ -396,7 +421,8 @@ def chart_station_difference(
     - Summaries give the gap over the years both stations have: positive means station is higher.
     - No period: the whole record.
     - Returns the chart as a PNG: show it to the user. Describe it from summaries, never guessing
-      at points. csv_links, when present, are for the user to download: pass them on as given,
+      at points. chart_links (to open the chart) and csv_links, when present, are for the user:
+      pass them on as given,
       and never rebuild the data yourself.
     e.g. metric TMAX, grain year, station "DCA", other_station "IAD".
     """
@@ -416,7 +442,8 @@ def chart_climograph(
     - precip blank: PRCP. Over the whole record, the period, or with normal on the 1991-2020
       normals (not both normal and a period). One station only.
     - Returns the chart as a PNG: show it to the user. Describe it from summaries, never guessing
-      at points. csv_links, when present, are for the user to download: pass them on as given,
+      at points. chart_links (to open the chart) and csv_links, when present, are for the user:
+      pass them on as given,
       and never rebuild the data yourself.
     e.g. normal true.
     """

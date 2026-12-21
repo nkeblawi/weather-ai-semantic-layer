@@ -25,8 +25,12 @@ from wxcore import charts, db
 # daily call limit (WX_MCP_TOTAL_PER_DAY) bounds how many can pile up in an hour
 CSV_TTL_SECONDS = 3600
 CSV_ROUTE = "/csv/{chart_id}/{name}"
+CHART_ROUTE = "/chart/{chart_id}/{name}"
+
+# a PNG is about 0.2-0.6 MB, so the newest 300 charts (about 120 MB) are kept at most, within the hour
+PNG_MAX_HELD = 300
 DEFAULT_BASE = "http://localhost:8000"  # until configure(): tests and no-sign-in runs
-GONE = "This CSV link has expired or doesn't exist. Run the chart again for a new link."
+GONE = "This link has expired or doesn't exist. Run the chart again for a new link."
 
 logger = logging.getLogger(__name__)
 
@@ -36,28 +40,31 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 
 
-class CsvStore:
+class ChartFiles:
     """
-    Charts' CSVs by random id, each for an hour.
+    Charts' CSVs or PNGs by random id, each for an hour; at most max_held, newest kept.
     In memory, so one process; a multi-process host would swap this for shared
     storage (e.g. S3 with presigned links) behind the same put/get.
     """
 
-    def __init__(self, ttl: float = CSV_TTL_SECONDS):
+    def __init__(self, ttl: float = CSV_TTL_SECONDS, max_held: int | None = None):
         self.ttl = ttl
-        # chart id -> (file name, CSV, when it was made); ids are long, so a link can't be guessed
-        self._held: OrderedDict[str, tuple[str, str, float]] = OrderedDict()
+        self.max_held = max_held
+        # chart id -> (file name, contents, when it was made); ids are long, so a link can't be guessed
+        self._held: OrderedDict[str, tuple[str, str | bytes, float]] = OrderedDict()
 
-    def put(self, name: str, csv: str) -> str:
+    def put(self, name: str, contents: str | bytes) -> str:
         chart_id = secrets.token_urlsafe(16)
         now = time.monotonic()
-        self._held[chart_id] = (name, csv, now)
-        # oldest first: drop the expired ones
+        self._held[chart_id] = (name, contents, now)
+        # oldest first: drop the expired ones, then any over the cap
         while self._held and now - next(iter(self._held.values()))[2] > self.ttl:
+            self._held.popitem(last=False)
+        while self.max_held and len(self._held) > self.max_held:
             self._held.popitem(last=False)
         return chart_id
 
-    def get(self, chart_id: str, name: str) -> str | None:
+    def get(self, chart_id: str, name: str) -> str | bytes | None:
         held = self._held.get(chart_id)
         if not held or held[0] != name or time.monotonic() - held[2] > self.ttl:
             return None
@@ -73,7 +80,8 @@ class CsvStore:
         return chart_id in self._held
 
 
-CSVS = CsvStore()
+CSVS = ChartFiles()
+PNGS = ChartFiles(max_held=PNG_MAX_HELD)
 _base_url = DEFAULT_BASE  # where download links point; set by configure()
 
 
@@ -113,6 +121,12 @@ def _csv_link(prefix: str, n: int, chart: dict) -> ResourceLink:
     )
 
 
+def chart_link(prefix: str, n: int, png: bytes) -> str:
+    """Holds the chart's PNG for an hour; returns the address that shows it in a browser."""
+    name = f"{prefix}.png" if n == 1 else f"{prefix}_{n}.png"
+    return f"{_base_url}/chart/{PNGS.put(name, png)}/{name}"
+
+
 def chart_csv(chart_id: str, name: str) -> str:
     """A chart's data as CSV, held for an hour while the server runs."""
     csv = CSVS.get(chart_id, name)
@@ -143,12 +157,25 @@ async def download_csv(request: Request) -> Response:
     return Response(csv, media_type="text/csv; charset=utf-8", headers=headers)
 
 
+async def show_chart(request: Request) -> Response:
+    """GET /chart/<id>/<name>: the chart's PNG, shown in the browser. No sign-in, like /csv."""
+    png = PNGS.get(request.path_params["chart_id"], request.path_params["name"])
+    headers = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
+    if png is None:
+        logger.info("chart link refused")
+        return PlainTextResponse(GONE, status_code=404, headers=headers)
+    logger.info("chart link")
+    return Response(png, media_type="image/png", headers=headers)
+
+
 def stations() -> str:
     """The stations this server covers, one per line as place (code). A tool's station takes the code."""
     try:
         with _warehouse() as conn:
             return "\n".join(db.list_home_locations(conn).values())
-    except ToolError as exc:  # the SDK hides any other error type behind a generic message
+    except (
+        ToolError
+    ) as exc:  # the SDK hides any other error type behind a generic message
         raise ResourceError(str(exc)) from None
 
 
@@ -156,3 +183,4 @@ def register(mcp: MCPServer) -> None:
     mcp.resource("chart://{chart_id}/{name}", mime_type="text/csv")(chart_csv)
     mcp.resource("wx://stations", mime_type="text/plain")(stations)
     mcp.custom_route(CSV_ROUTE, methods=["GET"])(download_csv)
+    mcp.custom_route(CHART_ROUTE, methods=["GET"])(show_chart)

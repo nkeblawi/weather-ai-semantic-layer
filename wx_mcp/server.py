@@ -50,7 +50,8 @@ Past weather observations (temperature, rain, snow, wind) at stations in the US 
 - Chart tools return a PNG: show it to the user, and describe it only from the summaries or rows. Terminal
   clients may not display images: unless you know the user can see it, don't say "the chart above", and give
   the file path if your client saved one. Pass on any notes the result gives (they qualify the chart). Give
-  the user any csv_links as they are, to download the data; never rebuild or retype the data yourself.
+  the user any chart_links as they are, to open the chart in a browser, and any csv_links, to download
+  the data; never rebuild or retype the data yourself.
 """.format(
     metrics=", ".join(
         f"{code} {label.lower()}" for code, label in METRIC_LABELS.items()
