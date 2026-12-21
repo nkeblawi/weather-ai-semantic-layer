@@ -7,8 +7,9 @@ can't hand a resource to the user.
 
 import logging
 import secrets
+import threading
 import time
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ResourceError, ToolError
 from mcp_types import ResourceLink
@@ -31,6 +32,10 @@ CHART_ROUTE = "/chart/{chart_id}/{name}"
 PNG_MAX_HELD = 300
 DEFAULT_BASE = "http://localhost:8000"  # until configure(): tests and no-sign-in runs
 GONE = "This link has expired or doesn't exist. Run the chart again for a new link."
+# /csv and /chart need no sign-in, so each address is limited instead: a person opens a few links
+# a minute; a flood would only keep the one instance busy and slow everyone's tool calls
+LINK_PER_MINUTE = 30
+TOO_MANY = "Too many links opened from this address. Try again in a minute."
 
 logger = logging.getLogger(__name__)
 
@@ -80,6 +85,8 @@ class ChartFiles:
         return chart_id in self._held
 
 
+_link_hits: dict[str, deque] = {}  # address -> times of its link requests in the last minute
+_link_lock = threading.Lock()
 CSVS = ChartFiles()
 PNGS = ChartFiles(max_held=PNG_MAX_HELD)
 _base_url = DEFAULT_BASE  # where download links point; set by configure()
@@ -139,14 +146,35 @@ def chart_csv(chart_id: str, name: str) -> str:
     return csv
 
 
+def _throttler(request: Request) -> bool:
+    """Whether this address opened LINK_PER_MINUTE links in the last minute; a refused one isn't counted."""
+    # behind Cloud Run the caller's address is the last X-Forwarded-For entry (any before it came from the client)
+    forwarded = request.headers.get("x-forwarded-for", "")
+    address = forwarded.rsplit(",", 1)[-1].strip() or (request.client.host if request.client else "")
+    now = time.monotonic()
+    with _link_lock:
+        if len(_link_hits) > 10_000:  # requests from many addresses: start the counts over
+            _link_hits.clear()
+        hits = _link_hits.setdefault(address, deque())
+        while hits and now - hits[0] >= 60:
+            hits.popleft()
+        if len(hits) >= LINK_PER_MINUTE:
+            return True
+        hits.append(now)
+        return False
+
+
 async def download_csv(request: Request) -> Response:
     """
     GET /csv/<id>/<name>: the chart's CSV as a file download. No sign-in (a
     browser click carries no token): the long random id is the only key, and
     it lasts an hour.
     """
-    csv = CSVS.get(request.path_params["chart_id"], request.path_params["name"])
     headers = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
+    if _throttler(request):
+        logger.info("csv download throttled")
+        return PlainTextResponse(TOO_MANY, status_code=429, headers={**headers, "Retry-After": "60"})
+    csv = CSVS.get(request.path_params["chart_id"], request.path_params["name"])
     # same 404 for unknown and expired, so a probe learns nothing
     if csv is None:
         logger.info("csv download refused")
@@ -159,8 +187,11 @@ async def download_csv(request: Request) -> Response:
 
 async def show_chart(request: Request) -> Response:
     """GET /chart/<id>/<name>: the chart's PNG, shown in the browser. No sign-in, like /csv."""
-    png = PNGS.get(request.path_params["chart_id"], request.path_params["name"])
     headers = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
+    if _throttler(request):
+        logger.info("chart link throttled")
+        return PlainTextResponse(TOO_MANY, status_code=429, headers={**headers, "Retry-After": "60"})
+    png = PNGS.get(request.path_params["chart_id"], request.path_params["name"])
     if png is None:
         logger.info("chart link refused")
         return PlainTextResponse(GONE, status_code=404, headers=headers)
