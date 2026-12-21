@@ -138,16 +138,22 @@ CountPer = Annotated[
         "month_of_year, season_of_year, or week_of_year"
     ),
 ]
+Station = Annotated[
+    str,
+    Field(
+        description="The place the user named (\"Denver\", \"Vienna, VA\", \"LGA\"), or a ghcn_id a tool returned"
+    ),
+]
 Station2 = Annotated[
     str | None,
     Field(
-        description="A second ghcn_id to compare, its own line; leave blank for one station"
+        description="A second place or ghcn_id to compare, its own line; leave blank for one station"
     ),
 ]
 Station3 = Annotated[
     str | None,
     Field(
-        description="A third ghcn_id to compare, its own line; leave blank for two or fewer"
+        description="A third place or ghcn_id to compare, its own line; leave blank for two or fewer"
     ),
 ]
 Metric2 = Annotated[

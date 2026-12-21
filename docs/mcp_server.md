@@ -4,7 +4,7 @@
 
 ## Tools
 
-- `lookup_station`: resolves a place to a station; its `ghcn_id` goes to every other tool
+- `lookup_station`: resolves a place to a station. Optional: every other tool also takes the place itself as `station` (or a `ghcn_id`), looks it up inside the call (the answer names the station that answered); a place it can't settle comes back as the question to ask the user
 
 - `list_stations`: the stations covered in one country; with no country, it names the countries covered and asks which one
 

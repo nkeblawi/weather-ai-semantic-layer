@@ -3,13 +3,13 @@ lookup_station and the query tools: a question's answer as plain facts for the
 client's model to phrase.
 """
 
-import re
 from wx_mcp import fields
 from wx_mcp.helpers import (
     RECENT_HINT,
     TIES_HINT,
     ToolSet,
     _checked,
+    _find_station,
     _queries,
     _recent,
     _warehouse,
@@ -23,8 +23,6 @@ from wxcore.dates import ALL_TIME_START
 
 ASK_COUNTRY = "Which country do you want a list of stations for?"
 COUNTRY_ALIASES = {"USA": "US"}  # other names people use for a country_code
-# a station as this server prints it, "Washington Dulles International Airport (IAD)": the code
-TRAILING_CODE = re.compile(r"\(([A-Za-z0-9]{3,4})\)\s*$")
 
 
 # ---------------------------------------------------------------------------
@@ -71,9 +69,9 @@ def lookup_station(
     longitude: float | None = None,
 ) -> dict:
     """
-    Find the station for a place. Call this first: every other tool takes its ghcn_id. Use only ids a
-    tool returned in this conversation (this result, a station picked from its nearby list, or one
-    already used for the same place); never one you know or recall yourself.
+    Find the station for a place. Optional: the other tools take the place itself as station. Use it
+    to show which station covers a place, or for a place too small to find by name (latitude and
+    longitude). Use only ids a tool returned in this conversation; never one you know or recall.
     - location: a city or town anywhere, an airport name, or a code ("Vienna, VA", "Dulles", "LGA").
       Add the state or country when the name is ambiguous ("Paris, TX").
     - A result with ghcn_id is the station to use. With nearest_to and miles, tell the user which
@@ -90,16 +88,7 @@ def lookup_station(
     - If a station name isn't found, try its airport code ("IAD"); don't swap in a station yourself.
     """
     with _warehouse() as conn:
-        found = None
-        # a name this server printed ends in its code, which finds the station exactly
-        if code := TRAILING_CODE.search(location or ""):
-            found = db.call_lookup_station(conn, code.group(1))
-            if not found.get("ghcn_id") or found.get(
-                "nearest_to"
-            ):  # only an exact code match
-                found = None
-        if found is None:
-            found = db.call_lookup_station(conn, location, latitude, longitude)
+        found = _find_station(conn, location, latitude, longitude)
     if found.get("ghcn_id") and not found.get("ask_user"):
         found["next_steps"] = "pass ghcn_id as station to a query or chart tool" + (
             "; tell the user it's the station nearest their place"
@@ -117,8 +106,7 @@ def list_stations(country: fields.Country = None) -> dict:
     - No country from the user: leave it blank. The result's ask_user names the countries covered: ask
       the user that question word for word, and wait for their answer before calling again.
     - The same result comes back for a country with no stations.
-    - Each station is place (code). To query one, pass its code or place to lookup_station and use the
-      ghcn_id it returns; the code here isn't a ghcn_id.
+    - Each station is place (code). To query one, pass its code or place as station.
     e.g. country Canada.
     """
     with _warehouse() as conn:
@@ -141,7 +129,7 @@ def list_stations(country: fields.Country = None) -> dict:
 
 @tool("Summarize days")
 def summarize_days(
-    station: str,
+    station: fields.Station,
     metric: fields.Metric,
     stat: fields.SummaryStat | None = None,
     period: fields.Period = None,
@@ -163,7 +151,7 @@ def summarize_days(
 
 @tool("Extreme days")
 def extreme_days(
-    station: str,
+    station: fields.Station,
     metric: fields.Metric,
     order: fields.Order,
     ranked: bool = False,
@@ -187,7 +175,7 @@ def extreme_days(
 
 @tool("Count days")
 def count_days(
-    station: str,
+    station: fields.Station,
     condition: fields.Condition | None = None,
     metric: fields.Metric | None = None,
     threshold_operator: fields.Operator | None = None,
@@ -211,7 +199,7 @@ def count_days(
 
 @tool("Record days")
 def record_days(
-    station: str,
+    station: fields.Station,
     metric: fields.Metric,
     record: fields.Record,
     period: fields.Period = None,
@@ -238,7 +226,7 @@ def record_days(
 
 @tool("Calendar day")
 def calendar_day(
-    station: str,
+    station: fields.Station,
     date_mmdd: str,
     stat: fields.CalendarStat,
     metric: fields.Metric | None = None,
@@ -262,7 +250,7 @@ def calendar_day(
 
 @tool("First or last date")
 def first_last_date(
-    station: str,
+    station: fields.Station,
     which: fields.Which,
     condition: fields.Condition | None = None,
     metric: fields.Metric | None = None,
@@ -285,7 +273,7 @@ def first_last_date(
 
 @tool("Storm events")
 def events(
-    station: str,
+    station: fields.Station,
     metric: fields.EventMetric,
     select: fields.EventSelect,
     measure: fields.Measure | None = None,
@@ -312,7 +300,7 @@ def events(
 
 @tool("Compare periods")
 def compare_periods(
-    station: str,
+    station: fields.Station,
     metric: fields.Metric,
     period_type: fields.PeriodType,
     select: fields.PeriodSelect,

@@ -5,6 +5,7 @@ tool's arguments into checked queries, and the data-lag hint.
 
 import functools
 import logging
+import re
 import threading
 import time
 from contextlib import contextmanager, suppress
@@ -221,8 +222,56 @@ def _queries(tool, args: dict) -> list[dict]:
     return out if isinstance(out, list) else [out]
 
 
+# a station id as GHCN writes it, e.g. USW00093738; anything else given as a station is a place
+GHCN_ID = re.compile(r"[A-Z]{2}[A-Z0-9]{9}")
+# a station as this server prints it, "Washington Dulles International Airport (IAD)": the code
+TRAILING_CODE = re.compile(r"\(([A-Za-z0-9]{3,4})\)\s*$")
+
+
+def _find_station(conn, location: str, latitude=None, longitude=None) -> dict:
+    """The lookup for a place; a station name this server printed is found by its code."""
+    if code := TRAILING_CODE.search(location or ""):
+        found = db.call_lookup_station(conn, code.group(1))
+        if found.get("ghcn_id") and not found.get("nearest_to"):  # only an exact code match
+            return found
+    return db.call_lookup_station(conn, location, latitude, longitude)
+
+
+def _resolve_places(conn, queries: list[dict]) -> None:
+    """
+    Swaps each station given as a place ("Chicago O'Hare", "LGA") for the station the lookup picks.
+    A place the lookup can't settle (ambiguous, unknown) refuses the call with its question for the
+    user, and a known place with no station near it says so, so nothing runs on a guess. The answer
+    names the station, so nothing more is added.
+    """
+    picked = {}
+    for q in queries:
+        place = q.get("station_id")
+        if not isinstance(place, str) or GHCN_ID.fullmatch(place):
+            continue
+        if place not in picked:
+            found = _find_station(conn, place)
+            if found.get("error"):
+                raise ToolError(found["error"])
+            if not found.get("ghcn_id") or found.get("ask_user"):
+                message = found.get("ask_user") or f"I couldn't find {place}."
+                # a place it knows, with no station near it to offer: asking again won't help
+                if found.get("matched_place") and not found.get("nearby") and not found.get("places"):
+                    raise ToolError(
+                        f'no station for "{place}": tell the user "{message}" and don\'t retry it under '
+                        "another name"
+                    )
+                raise ToolError(
+                    f'"{place}" is not one station yet: ask the user "{message}" word for word, then '
+                    "call this tool again with their answer as the station"
+                )
+            picked[place] = found["ghcn_id"]
+        q["station_id"] = picked[place]
+
+
 def _checked(conn, queries: list[dict], plot_mode=None) -> dict:
-    """Fills, defaults, and validates queries like the app does; returns the station info."""
+    """Resolves places, then fills, defaults, and validates queries like the app does; returns the station info."""
+    _resolve_places(conn, queries)
     stations = {}
     db.fill_station_info(conn, queries, stations)
     apply_defaults(queries)

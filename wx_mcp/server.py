@@ -32,8 +32,9 @@ LOCAL_HOSTS = ["127.0.0.1", "localhost", "[::1]"]
 # conversation over these tools (each tool's own rules are in its description)
 INSTRUCTIONS = """\
 Past weather observations (temperature, rain, snow, wind) at stations in the US and Canada; no forecasts.
-- Start with lookup_station for the place the user named, and pass its ghcn_id to the other tools.
-  Never guess a ghcn_id or reuse one from memory.
+- Pass the place the user named as station ("Denver", "Chicago O'Hare", "LGA"): the tool finds its
+  station. Say which station answered when it isn't in the place the user named. lookup_station is only
+  for showing which station covers a place. Use a ghcn_id only if a tool returned it; never guess one.
 - When something you need is missing (a place, a period, which measurement), ask the user once for all of
   it. Their reply answers that question: put it together with what they first asked and call the tool,
   rather than asking again or treating the reply as a new question. Don't fill in anything neither

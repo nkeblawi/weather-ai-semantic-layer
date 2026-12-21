@@ -129,7 +129,7 @@ register = tool.register
 
 @tool("Chart over time")
 def chart_over_time(
-    station: str,
+    station: fields.Station,
     metric: fields.Metric,
     station_2: fields.Station2 = None,
     station_3: fields.Station3 = None,
@@ -164,7 +164,7 @@ def chart_over_time(
 
 @tool("Chart typical year")
 def chart_climatology(
-    station: str,
+    station: fields.Station,
     metric: fields.Metric,
     by: fields.ClimatologyBy,
     station_2: fields.Station2 = None,
@@ -193,7 +193,7 @@ def chart_climatology(
 
 @tool("Chart day counts")
 def chart_count_days(
-    station: str,
+    station: fields.Station,
     per: fields.CountPer,
     condition: fields.Condition | None = None,
     metric: fields.Metric | None = None,
@@ -224,7 +224,7 @@ def chart_count_days(
 
 @tool("Chart odds")
 def chart_odds(
-    station: str,
+    station: fields.Station,
     by: fields.ClimatologyBy,
     condition: fields.Condition | None = None,
     metric: fields.Metric | None = None,
@@ -248,7 +248,7 @@ def chart_odds(
 
 @tool("Chart dates by year")
 def chart_dates_by_year(
-    station: str,
+    station: fields.Station,
     which: fields.DatesWhich,
     condition: fields.Condition | None = None,
     metric: fields.Metric | None = None,
@@ -277,7 +277,7 @@ def chart_dates_by_year(
 
 @tool("Chart histogram")
 def chart_histogram(
-    station: str,
+    station: fields.Station,
     metric: fields.Metric,
     per: fields.HistogramPer | None = None,
     season: fields.Season | None = None,
@@ -304,7 +304,7 @@ def chart_histogram(
 
 @tool("Chart climate graph")
 def chart_climate_graph(
-    station: str, baseline: fields.Baseline = None, period: fields.Period = None
+    station: fields.Station, baseline: fields.Baseline = None, period: fields.Period = None
 ):
     """
     An NWS-style daily climate graph: daily highs and lows over the normal and record ranges:
@@ -321,7 +321,7 @@ def chart_climate_graph(
 
 @tool("Chart running total")
 def chart_running_total(
-    station: str,
+    station: fields.Station,
     metric: fields.RainOrSnow,
     period: fields.Period = None,
     period_2: fields.Period = None,
@@ -355,8 +355,8 @@ def chart_running_total(
 
 @tool("Chart station difference")
 def chart_station_difference(
-    station: str,
-    other_station: str,
+    station: fields.Station,
+    other_station: fields.Station,
     metric: fields.Metric,
     grain: fields.Grain | None = None,
     season: fields.Season | None = None,
@@ -375,14 +375,14 @@ def chart_station_difference(
     - Returns the chart as a PNG: show it to the user. Describe it from summaries, never guessing
       at points. csv_links, when present, are for the user to download: pass them on as given,
       and never rebuild the data yourself.
-    e.g. metric TMAX, grain year, station Reagan's ghcn_id, other_station Dulles's ghcn_id.
+    e.g. metric TMAX, grain year, station "DCA", other_station "IAD".
     """
     return _chart(tools.chart_station_difference, locals())
 
 
 @tool("Chart climograph")
 def chart_climograph(
-    station: str,
+    station: fields.Station,
     precip: fields.RainOrSnow | None = None,
     normal: bool = False,
     period: fields.Period = None,
@@ -410,7 +410,7 @@ def chart_climograph(
 
 @tool("Chart a ranking")
 def chart_ranking(
-    station: str,
+    station: fields.Station,
     metric: fields.Metric,
     ranking_of: fields.RankingOf,
     order: fields.Order,

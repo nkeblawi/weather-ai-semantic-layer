@@ -144,7 +144,7 @@ async def download_csv(request: Request) -> Response:
 
 
 def stations() -> str:
-    """The stations this server covers, one per line as place (code). lookup_station takes the code."""
+    """The stations this server covers, one per line as place (code). A tool's station takes the code."""
     try:
         with _warehouse() as conn:
             return "\n".join(db.list_home_locations(conn).values())
