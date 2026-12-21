@@ -124,16 +124,15 @@ def main() -> None:
     resources.configure(settings)
     usage_log.configure()
 
-    list_tools = server.list_tools
+    async def start_warehouse_first(ctx, call_next):
+        if ctx.method in ("initialize", "server/discover", "tools/list"):
+            try:
+                await asyncio.to_thread(db.start_warehouse)
+            except Exception as exc:
+                print(f"warehouse start failed: {exc}", file=sys.stderr)
+        return await call_next(ctx)
 
-    async def list_tools_and_start_warehouse():
-        try:
-            await asyncio.to_thread(db.start_warehouse)
-        except Exception as exc:
-            print(f"warehouse start failed: {exc}", file=sys.stderr)
-        return await list_tools()
-
-    server.list_tools = list_tools_and_start_warehouse
+    server.middleware.append(start_warehouse_first)
     print(
         f"weather MCP server: catalog {db.catalog()}, limits {settings.user_per_minute}/min "
         f"and {settings.user_per_day}/day per user, {settings.total_per_day}/day in total, "
