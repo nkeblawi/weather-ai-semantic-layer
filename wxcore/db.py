@@ -16,6 +16,7 @@ import logging
 import math
 import os
 import re
+import time
 import unicodedata
 from datetime import date
 
@@ -120,6 +121,21 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 # Helper Functions
 # ---------------------------------------------------------------------------
+
+
+# station details and record starts rarely change (only by hand): kept a day, not queried per call
+CACHE_SECONDS = 24 * 3600
+_cache: dict = {}
+_cache_since = 0.0
+
+
+def _fresh_cache() -> dict:
+    """The cache, emptied once it's a day old."""
+    global _cache_since
+    if time.monotonic() - _cache_since > CACHE_SECONDS:
+        _cache.clear()
+        _cache_since = time.monotonic()
+    return _cache
 
 
 def _service_principal() -> tuple[str, str, str, str]:
@@ -603,6 +619,11 @@ def fill_station_info(conn, queries, station_info: dict) -> None:
         for q in queries or []
         if isinstance(q, dict) and isinstance(q.get("station_id"), str)
     } - set(station_info)
+    cache = _fresh_cache()
+    for sid in list(missing):
+        if info := cache.get(("station", catalog(), sid)):
+            station_info[sid] = dict(info)
+            missing.discard(sid)
     if not missing:
         return
     params = {f"id{i}": sid for i, sid in enumerate(sorted(missing))}
@@ -614,13 +635,9 @@ def fill_station_info(conn, queries, station_info: dict) -> None:
         )
         rows = cur.fetchall()
     for ghcn_id, name, city, state, iata in rows:
-        station_info[ghcn_id] = {
-            "ghcn_id": ghcn_id,
-            "name": name,
-            "city": city,
-            "state": state,
-            "iata": iata,
-        }
+        info = {"ghcn_id": ghcn_id, "name": name, "city": city, "state": state, "iata": iata}
+        cache[("station", catalog(), ghcn_id)] = info
+        station_info[ghcn_id] = dict(info)
 
 
 def place_label(city: str, state: str | None) -> str:
@@ -671,14 +688,17 @@ def record_start(conn, station_id: str, metric: str) -> str | None:
     # the metric becomes a column name, so only known metrics get in
     if metric not in METRICS:
         return None
-    with conn.cursor() as cur:
-        cur.execute(
-            f"SELECT min(obs_date) FROM {catalog()}.analytics.observations "
-            f"WHERE station_id = :station_id AND {metric} IS NOT NULL",
-            parameters={"station_id": station_id},
-        )
-        first = cur.fetchone()[0]
-    return str(first) if first else None  # a date prints as YYYY-MM-DD
+    cache, key = _fresh_cache(), ("record_start", catalog(), station_id, metric)
+    if key not in cache:
+        with conn.cursor() as cur:
+            cur.execute(
+                f"SELECT min(obs_date) FROM {catalog()}.analytics.observations "
+                f"WHERE station_id = :station_id AND {metric} IS NOT NULL",
+                parameters={"station_id": station_id},
+            )
+            first = cur.fetchone()[0]
+        cache[key] = str(first) if first else None  # a date prints as YYYY-MM-DD
+    return cache[key]
 
 
 def call_answer_query(conn, entry: dict):
