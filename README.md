@@ -159,7 +159,7 @@ Path: `wxcore/`
 
 The core shared by the Streamlit app and the MCP server. It takes structured query parameters and returns data, values, or chart specs. It never calls Claude, never imports Streamlit, and keeps no session state: station, units, and dates are always explicit arguments.
 
-- `db.py`: the Databricks connection, `lookup_station`, and `answer_query`
+- `db.py`: the Databricks connection, `lookup_station`, `answer_query`, and a day-long cache of station details
 
 - `dates.py`: seasons, date labels, and the date-range resolver
 
