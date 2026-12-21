@@ -197,4 +197,4 @@ The core shared by the Streamlit app and the MCP server. It takes structured que
 
 - **No teleconnections.** Teleconnections need to be ingested from different data source(s). This has not been developed and is outside of the current scope. That may change in the future, however.
 
-- **ChatGPT and Gemini don't show MCP charts.** Over the MCP server, ChatGPT gets each chart's PNG but doesn't display it to the user (it may say it did), and Gemini reports that no image came back at all. The numbers and the CSV download link still come through, so use Claude (claude.ai or the Claude apps) for charts. A chart link that these assistants can pass on, for the user to open, is planned for a future version.
+- **ChatGPT and Gemini don't show MCP charts in the chat.** ChatGPT gets each chart's PNG but doesn't display it (it may say it did), and Gemini drops the image. So for any assistant other than Claude, told apart by its user agent, the server also gives a link to the chart, which opens in the browser for an hour. Claude shows the chart itself and gets no link.

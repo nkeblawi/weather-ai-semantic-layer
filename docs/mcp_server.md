@@ -24,6 +24,8 @@ A client or user reads these; a model only sees one if it's attached.
 
 The same CSV is also served at `GET /csv/{chart_id}/{name}` for an hour, so a person can download it from clients that can't hand a resource over (claude.ai retyped one instead). The link is built from `WX_MCP_RESOURCE` less its `/mcp`, or `http://localhost:<port>` with sign-in off.
 
+Assistants that don't display a tool's images (ChatGPT, Gemini, and any client whose user agent doesn't start with `Claude`) also get `chart_links`: each chart's PNG at `GET /chart/{chart_id}/{name}.png`, shown in the browser for an hour, with no sign-in, like the CSVs. The newest 300 are kept. Claude shows the image itself, so its results carry no chart link.
+
 ## Prompts
 
 A user starts these from the client's menu or slash commands; some clients don't support them.
@@ -91,9 +93,9 @@ docker run --rm --env-file .env -p 127.0.0.1:8000:8000 weather-mcp
 
 ## Limitations
 
-- **One process.** The chart CSVs (each kept for one hour) and the call counts live in this process's memory. A restart drops them, and a second copy of the server would keep its own, so limits would multiply and CSV links would fail when a request lands on the other copy. Run a single instance until these move to shared storage.
+- **One process.** The chart CSVs and PNGs (each kept for one hour) and the call counts live in this process's memory. A restart drops them, and a second copy of the server would keep its own, so limits would multiply and CSV links would fail when a request lands on the other copy. Run a single instance until these move to shared storage.
 
-- **No MCP sessions.** The server runs stateless: each request stands alone, and nothing from it (such as a chart's image) is kept after the reply, apart from the chart CSVs. The process also keeps station details for a day and idle warehouse sessions for up to an hour, shared by all users, so a call skips those lookups and the connect; neither holds anything about a user. Conversation memory is the client's job: Claude or ChatGPT keeps the chat and sends the model the history, while the server only sees single tool calls. Server-to-client features that need a session (progress updates, asking the user mid-tool) aren't available; this server uses none. Subscriptions are off too (`subscriptions/listen` in the newer protocol answers "method not found"): the server never pushes events, since its tools and resources don't change while it runs, and an open listen stream would hold a connection until the host's request time limit.
+- **No MCP sessions.** The server runs stateless: each request stands alone, and nothing from it (such as a chart's image) is kept after the reply, apart from the chart CSVs and PNGs. The process also keeps station details for a day and idle warehouse sessions for up to an hour, shared by all users, so a call skips those lookups and the connect; neither holds anything about a user. Conversation memory is the client's job: Claude or ChatGPT keeps the chat and sends the model the history, while the server only sees single tool calls. Server-to-client features that need a session (progress updates, asking the user mid-tool) aren't available; this server uses none. Subscriptions are off too (`subscriptions/listen` in the newer protocol answers "method not found"): the server never pushes events, since its tools and resources don't change while it runs, and an open listen stream would hold a connection until the host's request time limit.
 
 - **CSV download links need no sign-in.** A browser click carries no token, so `/csv/...` is open to anyone with the link: its id is long and random and it lasts an hour, but anyone you forward it to can download that CSV until then. The data is public weather observations.
 
