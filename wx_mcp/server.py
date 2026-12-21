@@ -6,6 +6,7 @@ Run from the repo root: .venv/bin/python -m wx_mcp.server
 (MCP Inspector: Streamable HTTP, http://127.0.0.1:8000/mcp)
 """
 
+import asyncio
 import sys
 from pathlib import Path
 from urllib.parse import urlparse
@@ -72,7 +73,9 @@ def build(settings: config.Settings | None = None) -> MCPServer:
     # subscriptions=False: refuse subscriptions/listen (newer protocol). The server never pushes
     # events (its tools and resources don't change while it runs), and an open listen stream
     # would hold each connection, and a Cloud Run instance, for up to the 5-minute request limit
-    server = MCPServer(name="weather", instructions=INSTRUCTIONS, subscriptions=False, **sign_in)
+    server = MCPServer(
+        name="weather", instructions=INSTRUCTIONS, subscriptions=False, **sign_in
+    )
     for module in (queries, charts, resources, prompts, pages):
         module.register(server)
     return server
@@ -120,6 +123,17 @@ def main() -> None:
     limits.configure(settings)
     resources.configure(settings)
     usage_log.configure()
+
+    list_tools = server.list_tools
+
+    async def list_tools_and_start_warehouse():
+        try:
+            await asyncio.to_thread(db.start_warehouse)
+        except Exception as exc:
+            print(f"warehouse start failed: {exc}", file=sys.stderr)
+        return await list_tools()
+
+    server.list_tools = list_tools_and_start_warehouse
     print(
         f"weather MCP server: catalog {db.catalog()}, limits {settings.user_per_minute}/min "
         f"and {settings.user_per_day}/day per user, {settings.total_per_day}/day in total, "
