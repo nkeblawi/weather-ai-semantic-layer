@@ -6,7 +6,6 @@ Run from the repo root: .venv/bin/python -m wx_mcp.server
 (MCP Inspector: Streamable HTTP, http://127.0.0.1:8000/mcp)
 """
 
-import asyncio
 import sys
 from pathlib import Path
 from urllib.parse import urlparse
@@ -123,16 +122,6 @@ def main() -> None:
     limits.configure(settings)
     resources.configure(settings)
     usage_log.configure()
-
-    async def start_warehouse_first(ctx, call_next):
-        if ctx.method in ("initialize", "server/discover", "tools/list"):
-            try:
-                await asyncio.to_thread(db.start_warehouse)
-            except Exception as exc:
-                print(f"warehouse start failed: {exc}", file=sys.stderr)
-        return await call_next(ctx)
-
-    server.middleware.append(start_warehouse_first)
     print(
         f"weather MCP server: catalog {db.catalog()}, limits {settings.user_per_minute}/min "
         f"and {settings.user_per_day}/day per user, {settings.total_per_day}/day in total, "

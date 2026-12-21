@@ -21,7 +21,6 @@ import unicodedata
 from datetime import date
 
 from databricks import sql as databricks_sql
-from databricks.sdk import WorkspaceClient
 from databricks.sdk.core import Config, oauth_service_principal
 
 from wxcore.dates import (
@@ -138,28 +137,13 @@ def _fresh_cache() -> dict:
     return _cache
 
 
-def _service_principal() -> tuple[str, str, str, str]:
-    """The service principal's server, client id, secret and scopes: read from the environment only here."""
-    return (
+def _service_principal_credentials():
+    credentials = _credentials_for(
         os.environ["DATABRICKS_SERVER"],
         os.environ["DATABRICKS_CLIENT"],
         os.environ["DATABRICKS_SECRET"],
         os.environ.get("DATABRICKS_SCOPES", ""),
     )
-
-
-def _config(server: str, client_id: str, client_secret: str, scopes: str = "") -> Config:
-    return Config(
-        host=f"https://{server}",
-        client_id=client_id,
-        client_secret=client_secret,
-        # a secret limited to some scopes refuses a token for all-apis, the SDK's default
-        scopes=scopes.split() or None,
-    )
-
-
-def _service_principal_credentials():
-    credentials = _credentials_for(*_service_principal())
     # None (OAuth endpoints not found) mustn't stick: try again on the next connection
     if credentials is None:
         _credentials_for.cache_clear()
@@ -173,13 +157,14 @@ def _credentials_for(server: str, client_id: str, client_secret: str, scopes: st
     looks up the OAuth endpoints and fetches a token (~0.2 s). The SDK keeps the
     token and refreshes it before it expires; new settings get a new one.
     """
-    return oauth_service_principal(_config(server, client_id, client_secret, scopes))
-
-
-@functools.lru_cache(maxsize=1)
-def _workspace(*service_principal: str) -> WorkspaceClient:
-    """The Databricks API client for the same service principal, built once."""
-    return WorkspaceClient(config=_config(*service_principal))
+    config = Config(
+        host=f"https://{server}",
+        client_id=client_id,
+        client_secret=client_secret,
+        # a secret limited to some scopes refuses a token for all-apis, the SDK's default
+        scopes=scopes.split() or None,
+    )
+    return oauth_service_principal(config)
 
 
 def _miles(lat1, lon1, lat2, lon2) -> float:
@@ -486,11 +471,6 @@ def env_isolation_warning(error_text: str) -> str | None:
         return None
     upper = error_text.upper()
     return ENV_ISOLATION_MSG if any(marker in upper for marker in _NO_ACCESS_MARKERS) else None
-
-
-def start_warehouse() -> None:
-    """Asks Databricks to start the SQL warehouse: returns at once, a no-op if it's running."""
-    _workspace(*_service_principal()).warehouses.start(os.environ["DATABRICKS_HTTP"].rsplit("/", 1)[-1])
 
 
 def get_databricks_connection(statement_timeout: int | None = None):
