@@ -5,8 +5,9 @@ tool's arguments into checked queries, and the data-lag hint.
 
 import functools
 import logging
+import threading
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from datetime import timedelta
 from databricks.sdk.errors import DatabricksError
 from databricks.sql import exc as sql_exc
@@ -36,6 +37,7 @@ DATA_LAG_DAYS = 3  # observations run 1-3 days behind today
 RECENT_HINT = (
     "the last 1-3 days may not be in yet; say the result is through the latest data"
 )
+
 # The warehouse cancels any query that runs longer: one costly request can't hold it for minutes.
 # Generous enough for a cold warehouse's wake-up (~12 s) plus the slowest charts.
 QUERY_TIMEOUT_SECONDS = 60
@@ -48,7 +50,12 @@ TIES_HINT = "ties pushed more entries into these ranks than the 15 rows shown; s
 
 
 # A token request or session the workspace refused: wrong or expired secret, or a missing scope
-SIGN_IN_ERRORS = ("invalid_client", "access_denied", "unauthorized_client", "invalid_scope")
+SIGN_IN_ERRORS = (
+    "invalid_client",
+    "access_denied",
+    "unauthorized_client",
+    "invalid_scope",
+)
 
 
 def _sign_in_refused(exc: Exception) -> bool:
@@ -56,6 +63,42 @@ def _sign_in_refused(exc: Exception) -> bool:
     text = " ".join(str(a) for a in exc.args).lower()
     status = str((getattr(exc, "context", None) or {}).get("http-code"))
     return any(code in text for code in SIGN_IN_ERRORS) or status in ("401", "403")
+
+
+# A connection can't be shared between threads, so each call takes its own; an idle session doesn't
+# keep the warehouse running, and still works after it stops (tested 2026-12-20)
+SESSION_MAX_AGE_SECONDS = 3600
+_idle: list = []
+_idle_lock = threading.Lock()
+
+
+@contextmanager
+def _session():
+    """An idle session under an hour old, or a new one; back on the idle list after, unless it failed."""
+    with _idle_lock:
+        opened, conn = _idle.pop() if _idle else (0.0, None)
+    if conn is not None and time.monotonic() - opened > SESSION_MAX_AGE_SECONDS:
+        with suppress(Exception):
+            conn.close()
+        conn = None
+    if conn is None:
+        opened, conn = time.monotonic(), db.get_databricks_connection(
+            QUERY_TIMEOUT_SECONDS
+        )
+    reuse = False
+    try:
+        yield conn
+        reuse = True
+    except ToolError:
+        reuse = True  # the request was refused, the session is fine
+        raise
+    finally:
+        if reuse:
+            with _idle_lock:
+                _idle.append((opened, conn))
+        else:
+            with suppress(Exception):
+                conn.close()
 
 
 @contextmanager
@@ -66,14 +109,17 @@ def _warehouse():
     can name the host); the server log gets it in full.
     """
     try:
-        with db.get_databricks_connection(QUERY_TIMEOUT_SECONDS) as conn:
+        with _session() as conn:
             yield conn
     except ToolError:
         raise
     except sql_exc.OperationalError as exc:
         # retrying never fixes credentials, so this isn't reported as a cold warehouse
         if _sign_in_refused(exc):
-            logger.error("warehouse sign-in refused (check the Databricks secret and scopes): %s", exc)
+            logger.error(
+                "warehouse sign-in refused (check the Databricks secret and scopes): %s",
+                exc,
+            )
             raise ToolError(
                 "the server can't sign in to the weather warehouse; this is a server problem, not your "
                 "request, so don't retry it"
