@@ -144,7 +144,7 @@ The app covers 44 stations, each the main airport weather station for a major ci
 
 Path: `wx_mcp/`
 
-An [MCP](https://modelcontextprotocol.io) server that exposes the same query layer to any MCP client, through task-shaped tools (`lookup_station`, `count_days`, `chart_over_time`, ...) built on `wxcore`. The client's own model reads the question and phrases the answer, so the server never calls Claude. Chart tools return the app's charts as PNGs. To run it from the repo root, with `requirements.txt` installed:
+An [MCP](https://modelcontextprotocol.io) server that exposes the same query layer to any MCP client, through task-shaped tools (`lookup_station`, `count_days`, `chart_over_time`, ...) built on `wxcore`. The client's own model reads the question and phrases the answer, so the server never calls Claude. Chart tools return the app's charts as PNGs, plus a link to each chart for assistants that don't display images (ChatGPT, Gemini). To run it from the repo root, with `requirements.txt` installed:
 
 ```bash
 pip install -r wx_mcp/requirements.txt
