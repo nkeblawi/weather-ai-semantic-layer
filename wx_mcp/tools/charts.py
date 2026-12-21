@@ -7,7 +7,16 @@ import vl_convert
 from mcp.server.mcpserver import Image
 from mcp.server.mcpserver.exceptions import ToolError
 from wx_mcp import fields
-from wx_mcp.helpers import RECENT_HINT, TIES_HINT, ToolSet, _checked, _queries, _recent, _warehouse
+from wx_mcp.helpers import (
+    RECENT_HINT,
+    TIES_HINT,
+    ToolSet,
+    _answer_all,
+    _checked,
+    _queries,
+    _recent,
+    _warehouse,
+)
 from wx_mcp.resources import _csv_link, download_url
 from wxcore import answers, charts, db, series, tools
 from wxcore.validation import PLOT_EXPLICIT
@@ -18,7 +27,9 @@ from wxcore.validation import PLOT_EXPLICIT
 
 # chart config
 PNG_WIDTH = 1080  # the app stretches charts to the page; a PNG needs a width
-PNG_SCALE = 1.4  # pixels per layout unit: charts come out about 1,580 px wide (2x was 2,258 px)
+PNG_SCALE = (
+    1.4  # pixels per layout unit: charts come out about 1,580 px wide (2x was 2,258 px)
+)
 CSV_POINTS = 24  # charts with this many points or more get a CSV (the app's button needs more than 24)
 LEGEND_NOTE = "Click a legend item to hide or show it."  # wxcore's note; a PNG has nothing to click
 CSV_HINT = (
@@ -46,6 +57,7 @@ def _png(chart: dict) -> bytes:
 def _chart(tool, args: dict) -> list:
     """tool(**args)'s series queries, answered and drawn like the app's /plot turn."""
     tool_name = tool.__name__
+
     # station_2/3 and metric_2 (single fields, so no JSON lists to type) become wxcore's lists
     for name, extra in (
         ("station", ("station_2", "station_3")),
@@ -56,35 +68,43 @@ def _chart(tool, args: dict) -> list:
     queries = _queries(tool, args)
     with _warehouse() as conn:
         stations = _checked(conn, queries, PLOT_EXPLICIT)
-        # e.g. IAD_DCA_chart_over_time: the stations in line order (ghcn_id if no IATA code), then the tool
-        ids = list(dict.fromkeys(q["station_id"] for q in queries))
-        prefix = "_".join([*(stations[i].get("iata") or i for i in ids), tool_name])
-        series_list = []
-        for entry in queries:
-            base_entry = series.baseline_entry(entry)
-            rec_entry = series.records_entry(entry)
-            series_list.append(
-                series.build_series(
-                    entry,
-                    db.call_answer_query(conn, entry),
-                    db.call_answer_query(conn, base_entry) if base_entry else None,
-                    stations,
-                    records_result=(
-                        db.call_answer_query(conn, rec_entry) if rec_entry else None
-                    ),
-                )
+
+    # e.g. IAD_DCA_chart_over_time: the stations in line order (ghcn_id if no IATA code), then the tool
+    ids = list(dict.fromkeys(q["station_id"] for q in queries))
+    prefix = "_".join([*(stations[i].get("iata") or i for i in ids), tool_name])
+
+    # each series' query, its normals and its records (when the chart has them), all run at once
+    parts = [
+        (entry, series.baseline_entry(entry), series.records_entry(entry))
+        for entry in queries
+    ]
+    results = iter(_answer_all([q for part in parts for q in part if q]))
+    series_list = []
+
+    for entry, base_entry, rec_entry in parts:
+        result = next(results)
+        base_result = next(results) if base_entry else None
+        rec_result = next(results) if rec_entry else None
+        series_list.append(
+            series.build_series(
+                entry, result, base_result, stations, records_result=rec_result
             )
+        )
+
     drawn = series.group_charts(series_list)
     if not drawn:
         raise ToolError(NO_DATA)
+
     links = [
         _csv_link(prefix, n, c)
         for n, c in enumerate(drawn, 1)
         if sum(len(s["points"]) for s in c["series"]) >= CSV_POINTS
     ]
+
     result = {"summaries": series.phrasing_summaries(series_list)}
     if links:
         result["csv_links"] = [download_url(link) for link in links]
+
     # the captions the app shows under a chart, less the one for its clickable legend
     notes = dict.fromkeys(
         note for c in drawn for note in c["notes"] if note != LEGEND_NOTE
@@ -93,6 +113,7 @@ def _chart(tool, args: dict) -> list:
         result["notes"] = list(notes)
     if steps := [RECENT_HINT] * _recent(queries) + [CSV_HINT] * bool(links):
         result["next_steps"] = "; ".join(steps)
+
     return [*(Image(data=_png(c), format="png") for c in drawn), result, *links]
 
 
@@ -304,7 +325,9 @@ def chart_histogram(
 
 @tool("Chart climate graph")
 def chart_climate_graph(
-    station: fields.Station, baseline: fields.Baseline = None, period: fields.Period = None
+    station: fields.Station,
+    baseline: fields.Baseline = None,
+    period: fields.Period = None,
 ):
     """
     An NWS-style daily climate graph: daily highs and lows over the normal and record ranges:
@@ -432,19 +455,39 @@ def chart_ranking(
       guessing at bars.
     e.g. metric SNOW, ranking_of storm, order highest, n 10.
     """
-    args = {"station": station, "metric": metric, "ranked": True, "n": n, "period": period}
+    args = {
+        "station": station,
+        "metric": metric,
+        "ranked": True,
+        "n": n,
+        "period": period,
+    }
     if ranking_of != "storm" and measure:
         raise ToolError("measure is only for ranking_of storm: leave it blank")
     if ranking_of in ("day", "storm") and season:
-        raise ToolError("season is only for ranking whole periods: use months for a day, or leave it blank")
+        raise ToolError(
+            "season is only for ranking whole periods: use months for a day, or leave it blank"
+        )
     if ranking_of == "storm":
         if months:
-            raise ToolError("months isn't available for ranking_of storm: leave it blank")
+            raise ToolError(
+                "months isn't available for ranking_of storm: leave it blank"
+            )
         select = "largest" if order == "highest" else "smallest"
-        return _ranking_chart(tools.events, {**args, "select": select, "measure": measure})
+        return _ranking_chart(
+            tools.events, {**args, "select": select, "measure": measure}
+        )
     if ranking_of == "day":
-        return _ranking_chart(tools.extreme_days, {**args, "order": order, "months": months})
+        return _ranking_chart(
+            tools.extreme_days, {**args, "order": order, "months": months}
+        )
     return _ranking_chart(
         tools.compare_periods,
-        {**args, "period_type": ranking_of, "select": order, "season": season, "months": months},
+        {
+            **args,
+            "period_type": ranking_of,
+            "select": order,
+            "season": season,
+            "months": months,
+        },
     )

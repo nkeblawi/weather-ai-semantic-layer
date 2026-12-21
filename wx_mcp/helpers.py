@@ -8,6 +8,7 @@ import logging
 import re
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager, suppress
 from datetime import timedelta
 from databricks.sdk.errors import DatabricksError
@@ -44,11 +45,14 @@ RECENT_HINT = (
 QUERY_TIMEOUT_SECONDS = 60
 TIES_HINT = "ties pushed more entries into these ranks than the 15 rows shown; say the list is cut off by ties"
 
+# a station id as GHCN writes it, e.g. USW00093738; anything else given as a station is a place
+GHCN_ID = re.compile(r"[A-Z]{2}[A-Z0-9]{9}")
 
-# ---------------------------------------------------------------------------
-# Functions
-# ---------------------------------------------------------------------------
+# a station as this server prints it, "Washington Dulles International Airport (IAD)": the code
+TRAILING_CODE = re.compile(r"\(([A-Za-z0-9]{3,4})\)\s*$")
 
+# Number of chart queries that run in parallel, each on its own session
+PARALLEL_QUERIES = 6
 
 # A token request or session the workspace refused: wrong or expired secret, or a missing scope
 SIGN_IN_ERRORS = (
@@ -58,19 +62,34 @@ SIGN_IN_ERRORS = (
     "invalid_scope",
 )
 
+# A connection can't be shared between threads, so each call takes its own; an idle session doesn't
+# keep the warehouse running, and still works after it stops
+SESSION_MAX_AGE_SECONDS = 3600
+_idle: list = []
+_idle_lock = threading.Lock()
+
+
+# ---------------------------------------------------------------------------
+# Functions
+# ---------------------------------------------------------------------------
+
+
+def _answer_all(queries: list[dict]) -> list:
+    """Each query's answer, in order, run at the same time on separate warehouse sessions."""
+
+    def answer(query):
+        with _warehouse() as conn:
+            return db.call_answer_query(conn, query)
+
+    with ThreadPoolExecutor(max_workers=PARALLEL_QUERIES) as pool:
+        return list(pool.map(answer, queries))
+
 
 def _sign_in_refused(exc: Exception) -> bool:
     """The connector's error for a refused sign-in: an OAuth error code, or HTTP 401/403."""
     text = " ".join(str(a) for a in exc.args).lower()
     status = str((getattr(exc, "context", None) or {}).get("http-code"))
     return any(code in text for code in SIGN_IN_ERRORS) or status in ("401", "403")
-
-
-# A connection can't be shared between threads, so each call takes its own; an idle session doesn't
-# keep the warehouse running, and still works after it stops (tested 2026-12-20)
-SESSION_MAX_AGE_SECONDS = 3600
-_idle: list = []
-_idle_lock = threading.Lock()
 
 
 @contextmanager
@@ -222,17 +241,13 @@ def _queries(tool, args: dict) -> list[dict]:
     return out if isinstance(out, list) else [out]
 
 
-# a station id as GHCN writes it, e.g. USW00093738; anything else given as a station is a place
-GHCN_ID = re.compile(r"[A-Z]{2}[A-Z0-9]{9}")
-# a station as this server prints it, "Washington Dulles International Airport (IAD)": the code
-TRAILING_CODE = re.compile(r"\(([A-Za-z0-9]{3,4})\)\s*$")
-
-
 def _find_station(conn, location: str, latitude=None, longitude=None) -> dict:
     """The lookup for a place; a station name this server printed is found by its code."""
     if code := TRAILING_CODE.search(location or ""):
         found = db.call_lookup_station(conn, code.group(1))
-        if found.get("ghcn_id") and not found.get("nearest_to"):  # only an exact code match
+        if found.get("ghcn_id") and not found.get(
+            "nearest_to"
+        ):  # only an exact code match
             return found
     return db.call_lookup_station(conn, location, latitude, longitude)
 
@@ -256,7 +271,11 @@ def _resolve_places(conn, queries: list[dict]) -> None:
             if not found.get("ghcn_id") or found.get("ask_user"):
                 message = found.get("ask_user") or f"I couldn't find {place}."
                 # a place it knows, with no station near it to offer: asking again won't help
-                if found.get("matched_place") and not found.get("nearby") and not found.get("places"):
+                if (
+                    found.get("matched_place")
+                    and not found.get("nearby")
+                    and not found.get("places")
+                ):
                     raise ToolError(
                         f'no station for "{place}": tell the user "{message}" and don\'t retry it under '
                         "another name"
