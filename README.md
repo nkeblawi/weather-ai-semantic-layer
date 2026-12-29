@@ -203,3 +203,7 @@ The core shared by the Streamlit app and the MCP server. It takes structured que
 ## Known limitations
 
 Data lag, gaps at particular stations, late NOAA revisions, UTC dates, and charts in ChatGPT and Gemini are among the limits covered in [docs/limitations.md](docs/limitations.md).
+
+## License
+
+The code is released under the [MIT License](LICENSE).

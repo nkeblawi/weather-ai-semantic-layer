@@ -68,7 +68,7 @@ Each call is logged to stderr as one JSON line with its user, tool, outcome and 
 
 ## Sign-in
 
-With `WX_MCP_ISSUER` and `WX_MCP_RESOURCE` set, every request needs a sign-in token, and the limits count per user. `WX_MCP_ISSUER` is the OAuth provider's issuer (WorkOS AuthKit); `WX_MCP_RESOURCE` is this server's MCP URL, which each token must name as its audience. Both must be https, except on localhost. Clients find the provider through the server and sign the user in themselves. Claude Code and MCP Inspector are tested; ChatGPT and claude.ai are next.
+With `WX_MCP_ISSUER` and `WX_MCP_RESOURCE` set, every request needs a sign-in token, and the limits count per user. `WX_MCP_ISSUER` is the OAuth provider's issuer (WorkOS AuthKit); `WX_MCP_RESOURCE` is this server's MCP URL, which each token must name as its audience. Both must be https, except on localhost. Clients find the provider through the server and sign the user in themselves. Tested with Claude Code, claude.ai, ChatGPT, Gemini, and MCP Inspector.
 
 Without sign-in, every caller shares one set of limits and anyone who can reach the server can use it. Run it that way only on your own machine, and never behind a tunnel or on a public host.
 
