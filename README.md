@@ -2,11 +2,33 @@
 
 A natural-language interface for historical weather data. Ask a question like *"What was the average temperature at Dulles in December 2022?"* and get back a plain-English answer, backed by a Databricks data pipeline and Unity Catalog query layer rather than general-purpose text-to-SQL conversions.
 
-## Try the app
+## You can use this in two ways:
 
-The chat app is live at **https://weather-obs-chat.streamlit.app/**. It's public: no account or sign-in needed.
+You can either use a demo app in the browser, or your own AI assistant through the MCP server. Both answer from the same data.
 
-Each session gets 50 questions, and the app as a whole answers up to 300 a day. Type `/help` in the chat for example questions, and start a question with `/plot` to get a chart (see [Charts](#charts)).
+### 1. Demo app
+
+The limited-use demo app is live at **https://weather-obs-chat.streamlit.app/**. It's public: no account or sign-in needed.
+
+The limitation? Each session gets 50 questions, and the demo app as a whole answers up to 300 a day.
+
+You can type `/help` in the chat for example questions, and start a question with `/plot` to get a chart (see [Charts](#charts)).
+
+### 2. MCP server
+
+To ask from Claude, ChatGPT, Gemini, or another MCP client, add this address as a custom connector:
+
+```
+https://mcp.wxai.dev/mcp
+```
+
+Sign in with email, Google, GitHub, or Microsoft when asked, then ask a weather question in a new chat. It's free, with up to 10 tool calls a minute and 200 a day per person, and a shared daily limit. Step-by-step instructions for each assistant are at **https://mcp.wxai.dev/**.
+
+In Claude Code, run this, then `/mcp` to sign in:
+
+```bash
+claude mcp add --transport http wxai https://mcp.wxai.dev/mcp
+```
 
 ## Architecture
 
