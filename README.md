@@ -12,7 +12,7 @@ Each session gets 50 questions, and the app as a whole answers up to 300 a day. 
 
 ![AI Weather Chat architecture](docs/images/AI%20Weather%20Chat%20Architecture.png)
 
-- **Ingest → Transform**: NOAA station data arrives through a daily API ingest plus ad-hoc bulk downloads, and Databricks jobs clean and merge it into Delta Lake analytics tables.
+- **Ingest → Transform**: daily jobs load observations from the RCC-ACIS API (US stations only) and NOAA GHCN-Daily (all stations), while the station lists and GeoNames places are loaded by jobs run manually. Databricks jobs then clean and merge it all into Delta Lake analytics tables.
 
 - **Semantic layer**: Claude never writes free-form SQL. The skill gives it the weather definitions and schema, so it turns a question into structured parameters. The semantic layer is `wxcore` plus fixed Unity Catalog SQL functions: `wxcore` fills in defaults, checks the parameters, and reduces some results; the SQL functions compute the answers ([what lives where](docs/query_layer.md#what-lives-where)).
 
@@ -22,7 +22,7 @@ Each session gets 50 questions, and the app as a whole answers up to 300 a day. 
 
 - **MCP server**: the same query layer is also exposed as MCP tools, so any MCP client's model can answer weather questions without the Streamlit app.
 
-- Everything runs on Databricks Free Edition and Streamlit Community Cloud, with no hyperscaler account.
+- **Hosting**: the data pipeline and SQL functions run on Databricks Free Edition, the Streamlit demo app on Streamlit Community Cloud, and the MCP server on Google Cloud Run.
 
 **Project folder structure:**
 
@@ -74,11 +74,13 @@ Path: `docs/`
 
 - [charts.md](docs/charts.md): `/plot` chart types, normals, records, and limits.
 
-- [skill.md](docs/skill.md): the Claude skill's supporting files and prompt caching.
+- [agent_skill.md](docs/agent_skill.md): the Claude skill's supporting files and prompt caching.
 
 - [mcp_server.md](docs/mcp_server.md): the MCP server's tools, resources, and prompts, and how to run it.
 
 - [deploying.md](docs/deploying.md): environments, deploying changes, and backfills.
+
+- [limitations.md](docs/limitations.md): known limitations of the data, dates, and charts.
 
 - `images/`: the architecture diagram above.
 
@@ -94,6 +96,7 @@ The pipeline runs as a set of Databricks Jobs, defined and deployed as a [Databr
 | `wx_obs_ingest_ghcn` | daily, 11:00 pm | ingests GHCN daily observations |
 | `wx_obs_transform` | daily, 11:45 pm | merges, pivots, and derives the analytics table |
 | `wx_app_retention` | daily, 3:00 am | rolls up and deletes old chat history ([governance](docs/governance.md)) |
+| `wx_ghcn_validation_sync` | monthly, the 1st, 2:00 am | applies NOAA's revisions of already loaded GHCN values to the analytics tables |
 | `wx_station_ingest` | by hand | fetches, filters, and merges the GHCN/EMSHR station lists |
 | `wx_activate_station` | by hand | makes a station answerable in the app |
 | `wx_load_station_history` | by hand | loads a station's older GHCN IDs under its current one |
@@ -114,7 +117,7 @@ How to deploy each part (SQL, pipeline, app) and how a backfill runs are in [doc
 
 Path: `skills/`
 
-A [Claude Skill](https://docs.claude.com/en/docs/agents-and-tools/agent-skills/overview) (`SKILL.md`) that defines, step by step, how a model turns a natural-language weather question into the structured parameters (station, metric, aggregation, date range) needed to call the [query layer](#6-unity-catalog-functions). Its `references/` are loaded only for the questions that need them, `assets/` holds the table schemas and worked examples, and `scripts/` the date math. Each file is described in [docs/skill.md](docs/skill.md).
+A [Claude Skill](https://docs.claude.com/en/docs/agents-and-tools/agent-skills/overview) (`SKILL.md`) that defines, step by step, how a model turns a natural-language weather question into the structured parameters (station, metric, aggregation, date range) needed to call the [query layer](#6-unity-catalog-functions). Its `references/` are loaded only for the questions that need them, `assets/` holds the table schemas and worked examples, and `scripts/` the date math. Each file is described in [docs/agent_skill.md](docs/agent_skill.md).
 
 ## 6. Unity Catalog Functions
 
@@ -177,24 +180,4 @@ The core shared by the Streamlit app and the MCP server. It takes structured que
 
 ## Known limitations
 
-- **Station-derived normals.** Normals come from the station's raw GHCN-D observations, so they can differ slightly from NOAA's official normals, which include adjustments and gap-filling. Charts note this.
-
-- **Trend lines on uncorrected data.** Trends include station artifacts (instrument changes, site moves) as well as climate signal.
-
-- **Observation data falls one day behind.** Ingest processes on the backend run at different times of day for different data sources, so observations typically run a day behind meaning "yesterday's" observations may not yet be available. The GHCN ingest runs at 11 pm ET, after NOAA's daily update (around 8 pm ET), so GHCN data runs about 2 days behind. The 6 pm ET ACIS ingest catches the stations that have reported by then; the rest arrive with GHCN.
-
-- **Dates are UTC.** "Today", "yesterday" and "the last 7 days" are counted from the UTC date, whatever the server's clock. In the US, UTC's date turns over in the evening (7 pm ET, 8 pm in summer), so after that "today" is already tomorrow's date.
-
-- **Old GHCN revisions.** If NOAA changes an old GHCN value, it isn't updated in the app's database unless that station is re-ingested in full.
-
-- **Non-US stations.** Their data comes from GHCN only (ACIS covers US stations), and NOAA receives it later, so non-US observations typically run 2-3 days behind. Values are shown in US units (°F, inches).
-
-- **Denver snowfall before 2006.** Denver's record starts at the current airport in 1994, and GHCN has no usable snowfall for 1995-2005 (missing, or rejected by NOAA's quality checks). Snowfall averages and totals for those years are incomplete.
-
-- **JFK precipitation and snow before 1959.** GHCN has only scattered precipitation from mid-1950 through 1958 and no snow for 1951-1958, though temperature is continuous. Totals and averages for those years are incomplete.
-
-- **Revised GHCN values aren't picked up.** When NOAA revises a value that is already loaded (or flags it later), the analytics tables keep the old value. `sql/maintenance/qc_flag_cleanup.sql` handles newly flagged values only.
-
-- **No teleconnections.** Teleconnections need to be ingested from different data source(s). This has not been developed and is outside of the current scope. That may change in the future, however.
-
-- **ChatGPT and Gemini don't show MCP charts in the chat.** ChatGPT gets each chart's PNG but doesn't display it (it may say it did), and Gemini drops the image. So for any assistant other than Claude, told apart by its user agent, the server also gives a link to the chart, which opens in the browser for an hour. Claude shows the chart itself and gets no link.
+Data lag, gaps at particular stations, late NOAA revisions, UTC dates, and charts in ChatGPT and Gemini are among the limits covered in [docs/limitations.md](docs/limitations.md).

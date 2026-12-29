@@ -1,0 +1,144 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1540 1680" width="1540" height="1680" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" role="img" aria-label="Weather app architecture: NOAA, ACIS and GeoNames data flows through Databricks jobs into Unity Catalog tables, SQL functions and the shared wxcore library, which serve a Streamlit demo app and an MCP server on Google Cloud Run">
+<defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#39424e"/></marker></defs>
+<rect width="1540" height="1680" fill="#fff"/>
+<rect x="240" y="30" width="1270" height="270" rx="6" fill="#fff" stroke="#118a1f" stroke-width="2"/>
+<rect x="30" y="30" width="210" height="270" rx="6" fill="#c4f5c8" stroke="#118a1f" stroke-width="2"/>
+<text x="135" y="173.0" font-size="25" text-anchor="middle" fill="#1f2933" font-weight="700">INGEST</text>
+<rect x="240" y="300" width="1270" height="410" rx="6" fill="#fff" stroke="#c8500a" stroke-width="2"/>
+<rect x="30" y="300" width="210" height="410" rx="6" fill="#ffd9d9" stroke="#c8500a" stroke-width="2"/>
+<text x="135" y="496.0" font-size="25" text-anchor="middle" fill="#1f2933" font-weight="700">TRANSFORM</text>
+<text x="135" y="530.0" font-size="25" text-anchor="middle" fill="#1f2933" font-weight="700">&amp; STORE</text>
+<rect x="240" y="710" width="1270" height="330" rx="6" fill="#fff" stroke="#1b6fc4" stroke-width="2"/>
+<rect x="30" y="710" width="210" height="330" rx="6" fill="#ebf4ff" stroke="#1b6fc4" stroke-width="2"/>
+<text x="135" y="866.0" font-size="25" text-anchor="middle" fill="#1f2933" font-weight="700">SEMANTIC</text>
+<text x="135" y="900.0" font-size="25" text-anchor="middle" fill="#1f2933" font-weight="700">LAYER</text>
+<rect x="240" y="1040" width="1270" height="360" rx="6" fill="#fff" stroke="#7c4dd6" stroke-width="2"/>
+<rect x="30" y="1040" width="210" height="360" rx="6" fill="#efe4ff" stroke="#7c4dd6" stroke-width="2"/>
+<text x="135" y="1211.0" font-size="25" text-anchor="middle" fill="#1f2933" font-weight="700">FRONT</text>
+<text x="135" y="1245.0" font-size="25" text-anchor="middle" fill="#1f2933" font-weight="700">ENDS</text>
+<rect x="240" y="1400" width="1270" height="220" rx="6" fill="#fff" stroke="#7b8490" stroke-width="2"/>
+<rect x="30" y="1400" width="210" height="220" rx="6" fill="#f1f3f5" stroke="#7b8490" stroke-width="2"/>
+<text x="135" y="1518.0" font-size="25" text-anchor="middle" fill="#1f2933" font-weight="700">USERS</text>
+<rect x="262" y="58" width="290" height="96" rx="8" fill="#fff" stroke="#39424e" stroke-width="2"/>
+<text x="407.0" y="101.0" font-size="22" text-anchor="middle" fill="#1f2933" font-weight="700">RCC-ACIS API</text>
+<text x="407.0" y="128.0" font-size="20" text-anchor="middle" fill="#1f2933">US stations only</text>
+<polyline points="407,154 407,346" fill="none" stroke="#39424e" stroke-width="3" marker-end="url(#a)"/>
+<text x="422" y="213" font-size="20" text-anchor="start" fill="#1f2933" font-weight="700">Daily job</text>
+<rect x="572" y="58" width="290" height="96" rx="8" fill="#fff" stroke="#39424e" stroke-width="2"/>
+<text x="717.0" y="101.0" font-size="22" text-anchor="middle" fill="#1f2933" font-weight="700">NOAA GHCN-Daily</text>
+<text x="717.0" y="128.0" font-size="20" text-anchor="middle" fill="#1f2933">All stations</text>
+<polyline points="717,154 717,346" fill="none" stroke="#39424e" stroke-width="3" marker-end="url(#a)"/>
+<text x="732" y="213" font-size="20" text-anchor="start" fill="#1f2933" font-weight="700">Daily job</text>
+<rect x="882" y="58" width="290" height="96" rx="8" fill="#fff" stroke="#39424e" stroke-width="2"/>
+<text x="1027.0" y="101.0" font-size="22" text-anchor="middle" fill="#1f2933" font-weight="700">Station lists</text>
+<text x="1027.0" y="128.0" font-size="20" text-anchor="middle" fill="#1f2933">NOAA GHCN, EMSHR</text>
+<polyline points="1027,154 1027,346" fill="none" stroke="#39424e" stroke-width="3" marker-end="url(#a)"/>
+<text x="1042" y="213" font-size="20" text-anchor="start" fill="#1f2933" font-weight="400">Run manually</text>
+<rect x="1192" y="58" width="290" height="96" rx="8" fill="#fff" stroke="#39424e" stroke-width="2"/>
+<text x="1337.0" y="101.0" font-size="22" text-anchor="middle" fill="#1f2933" font-weight="700">GeoNames</text>
+<text x="1337.0" y="128.0" font-size="20" text-anchor="middle" fill="#1f2933">places with pop. 1,000+</text>
+<polyline points="1337,154 1337,346" fill="none" stroke="#39424e" stroke-width="3" marker-end="url(#a)"/>
+<text x="1352" y="213" font-size="20" text-anchor="start" fill="#1f2933" font-weight="400">Run manually</text>
+<text x="262" y="326" font-size="20" text-anchor="start" fill="#c8500a" font-weight="700">Databricks</text>
+<rect x="262" y="350" width="1220" height="66" rx="8" fill="#fff4f1" stroke="#e0462e" stroke-width="2"/>
+<text x="872.0" y="378.0" font-size="22" text-anchor="middle" fill="#1f2933" font-weight="700">raw</text>
+<text x="872.0" y="405.0" font-size="20" text-anchor="middle" fill="#1f2933">source data as loaded</text>
+<polyline points="600,416 600,480" fill="none" stroke="#39424e" stroke-width="3" marker-end="url(#a)"/>
+<text x="616" y="443" font-size="20" text-anchor="start" fill="#1f2933" font-weight="700">Daily job</text>
+<text x="616" y="468" font-size="20" text-anchor="start" fill="#1f2933">convert, QC, merge, pivot</text>
+<polyline points="1080,416 1080,480" fill="none" stroke="#39424e" stroke-width="3" marker-end="url(#a)"/>
+<text x="1096" y="443" font-size="20" text-anchor="start" fill="#1f2933" font-weight="700">Station and place jobs:</text>
+<text x="1096" y="468" font-size="20" text-anchor="start" fill="#1f2933">filter, merge, parse</text>
+<rect x="262" y="484" width="1220" height="66" rx="8" fill="#fff4f1" stroke="#e0462e" stroke-width="2"/>
+<text x="872.0" y="512.0" font-size="22" text-anchor="middle" fill="#1f2933" font-weight="700">cleaned</text>
+<text x="872.0" y="539.0" font-size="20" text-anchor="middle" fill="#1f2933">merged observations, stations, places</text>
+<polyline points="600,550 600,614" fill="none" stroke="#39424e" stroke-width="3" marker-end="url(#a)"/>
+<text x="616" y="589" font-size="20" text-anchor="start" fill="#1f2933">derive variables</text>
+<polyline points="1080,550 1080,614" fill="none" stroke="#39424e" stroke-width="3" marker-end="url(#a)"/>
+<text x="1096" y="589" font-size="20" text-anchor="start" fill="#1f2933">active stations, places</text>
+<rect x="480" y="618" width="1002" height="72" rx="8" fill="#fff4f1" stroke="#e0462e" stroke-width="2"/>
+<text x="981.0" y="649.0" font-size="22" text-anchor="middle" fill="#1f2933" font-weight="700">analytics</text>
+<text x="981.0" y="676.0" font-size="20" text-anchor="middle" fill="#1f2933">observations, stations, station_aliases, places</text>
+<rect x="262" y="618" width="198" height="72" rx="8" fill="#fff4f1" stroke="#e0462e" stroke-width="2"/>
+<text x="361.0" y="649.0" font-size="22" text-anchor="middle" fill="#1f2933" font-weight="700">app</text>
+<text x="361.0" y="676.0" font-size="20" text-anchor="middle" fill="#1f2933">users, chat history</text>
+<polyline points="790,776 790,694" fill="none" stroke="#39424e" stroke-width="3" marker-end="url(#a)"/>
+<text x="774" y="740" font-size="20" text-anchor="end" fill="#1f2933">reads</text>
+<polyline points="1170,690 1170,772" fill="none" stroke="#39424e" stroke-width="3" stroke-dasharray="9 7" marker-end="url(#a)"/>
+<text x="1186" y="740" font-size="20" text-anchor="start" fill="#1f2933">rows</text>
+<rect x="480" y="776" width="1002" height="86" rx="8" fill="#f3f8ff" stroke="#1b6fc4" stroke-width="2"/>
+<text x="981.0" y="814.0" font-size="22" text-anchor="middle" fill="#1f2933" font-weight="700">Unity Catalog SQL functions</text>
+<text x="981.0" y="841.0" font-size="20" text-anchor="middle" fill="#1f2933">answer_query, lookup_station</text>
+<polyline points="790,936 790,866" fill="none" stroke="#39424e" stroke-width="3" marker-end="url(#a)"/>
+<text x="774" y="907" font-size="20" text-anchor="end" fill="#1f2933">checked parameters</text>
+<polyline points="1170,862 1170,932" fill="none" stroke="#39424e" stroke-width="3" stroke-dasharray="9 7" marker-end="url(#a)"/>
+<text x="1186" y="907" font-size="20" text-anchor="start" fill="#1f2933">results</text>
+<rect x="480" y="936" width="1002" height="86" rx="8" fill="#f3f8ff" stroke="#1b6fc4" stroke-width="2"/>
+<text x="981.0" y="974.0" font-size="22" text-anchor="middle" fill="#1f2933" font-weight="700">wxcore (Python library inside both front ends)</text>
+<text x="981.0" y="1001.0" font-size="20" text-anchor="middle" fill="#1f2933">defaults, validation, dates, answers, chart templates</text>
+<rect x="262" y="1096" width="590" height="284" rx="8" fill="#faf7ff" stroke="#7c4dd6" stroke-width="2"/>
+<rect x="882" y="1096" width="600" height="284" rx="8" fill="#faf7ff" stroke="#7c4dd6" stroke-width="2"/>
+<polyline points="600,1096 600,1026" fill="none" stroke="#39424e" stroke-width="3" marker-end="url(#a)"/>
+<text x="584" y="1070" font-size="20" text-anchor="end" fill="#1f2933">query</text>
+<polyline points="740,1022 740,1092" fill="none" stroke="#39424e" stroke-width="3" stroke-dasharray="9 7" marker-end="url(#a)"/>
+<text x="756" y="1070" font-size="20" text-anchor="start" fill="#1f2933">result</text>
+<polyline points="1080,1096 1080,1026" fill="none" stroke="#39424e" stroke-width="3" marker-end="url(#a)"/>
+<text x="1064" y="1070" font-size="20" text-anchor="end" fill="#1f2933">query</text>
+<polyline points="1260,1022 1260,1092" fill="none" stroke="#39424e" stroke-width="3" stroke-dasharray="9 7" marker-end="url(#a)"/>
+<text x="1276" y="1070" font-size="20" text-anchor="start" fill="#1f2933">result, chart</text>
+<polyline points="361,1096 361,694" fill="none" stroke="#39424e" stroke-width="3" marker-end="url(#a)"/>
+<text x="377" y="880" font-size="20" text-anchor="start" fill="#1f2933">saves</text>
+<text x="377" y="906" font-size="20" text-anchor="start" fill="#1f2933">chats</text>
+<text x="557" y="1130" font-size="24" text-anchor="middle" fill="#1f2933" font-weight="700">Streamlit demo app</text>
+<text x="557" y="1158" font-size="20" text-anchor="middle" fill="#1f2933">Streamlit Community Cloud</text>
+<rect x="280" y="1196" width="196" height="150" rx="8" fill="#fff8a8" stroke="#8a7d10" stroke-width="2"/>
+<text x="378.0" y="1253.0" font-size="22" text-anchor="middle" fill="#1f2933" font-weight="700">Claude skill</text>
+<text x="378.0" y="1280.0" font-size="20" text-anchor="middle" fill="#1f2933">definitions,</text>
+<text x="378.0" y="1307.0" font-size="20" text-anchor="middle" fill="#1f2933">schema, examples</text>
+<polyline points="476,1271 576,1271" fill="none" stroke="#39424e" stroke-width="3" stroke-dasharray="9 7" marker-end="url(#a)"/>
+<text x="526" y="1258" font-size="20" text-anchor="middle" fill="#1f2933">context</text>
+<rect x="580" y="1180" width="254" height="182" rx="8" fill="#fdeee7" stroke="#d97757" stroke-width="2"/>
+<text x="707.0" y="1227.0" font-size="22" text-anchor="middle" fill="#1f2933" font-weight="700">Claude API</text>
+<text x="707.0" y="1254.0" font-size="20" text-anchor="middle" fill="#1f2933">Call 1: question</text>
+<text x="707.0" y="1281.0" font-size="20" text-anchor="middle" fill="#1f2933">to parameters</text>
+<text x="707.0" y="1308.0" font-size="20" text-anchor="middle" fill="#1f2933">Call 2: result</text>
+<text x="707.0" y="1335.0" font-size="20" text-anchor="middle" fill="#1f2933">to answer</text>
+<text x="1182" y="1130" font-size="24" text-anchor="middle" fill="#1f2933" font-weight="700">MCP server</text>
+<text x="1182" y="1158" font-size="20" text-anchor="middle" fill="#1f2933">Google Cloud Run, mcp.wxai.dev</text>
+<rect x="900" y="1180" width="280" height="182" rx="8" fill="#fff" stroke="#39424e" stroke-width="2"/>
+<text x="1040.0" y="1227.0" font-size="22" text-anchor="middle" fill="#1f2933" font-weight="700">MCP tools</text>
+<text x="1040.0" y="1254.0" font-size="20" text-anchor="middle" fill="#1f2933">10 query, 11 chart</text>
+<text x="1040.0" y="1281.0" font-size="20" text-anchor="middle" fill="#1f2933">PNG and CSV links</text>
+<text x="1040.0" y="1308.0" font-size="20" text-anchor="middle" fill="#1f2933">(last one hour)</text>
+<text x="1040.0" y="1335.0" font-size="20" text-anchor="middle" fill="#1f2933">No Claude calls</text>
+<rect x="1200" y="1180" width="264" height="182" rx="8" fill="#fff" stroke="#39424e" stroke-width="2"/>
+<text x="1332.0" y="1227.0" font-size="22" text-anchor="middle" fill="#1f2933" font-weight="700">Access checks</text>
+<text x="1332.0" y="1254.0" font-size="20" text-anchor="middle" fill="#1f2933">sign-in token</text>
+<text x="1332.0" y="1281.0" font-size="20" text-anchor="middle" fill="#1f2933">call limits</text>
+<text x="1332.0" y="1308.0" font-size="20" text-anchor="middle" fill="#1f2933">usage log</text>
+<polyline points="480,1500 480,1384" fill="none" stroke="#39424e" stroke-width="3" marker-end="url(#a)"/>
+<text x="464" y="1450" font-size="20" text-anchor="end" fill="#1f2933">question</text>
+<polyline points="640,1380 640,1496" fill="none" stroke="#39424e" stroke-width="3" stroke-dasharray="9 7" marker-end="url(#a)"/>
+<text x="656" y="1450" font-size="20" text-anchor="start" fill="#1f2933">answer, chart</text>
+<rect x="372" y="1500" width="370" height="96" rx="8" fill="#fff" stroke="#39424e" stroke-width="2"/>
+<text x="557.0" y="1543.0" font-size="22" text-anchor="middle" fill="#1f2933" font-weight="700">User's browser</text>
+<text x="557.0" y="1570.0" font-size="20" text-anchor="middle" fill="#1f2933">public, no sign-in</text>
+<polyline points="980,1500 980,1384" fill="none" stroke="#39424e" stroke-width="3" marker-end="url(#a)"/>
+<text x="964" y="1450" font-size="20" text-anchor="end" fill="#1f2933">tool call</text>
+<polyline points="1100,1380 1100,1496" fill="none" stroke="#39424e" stroke-width="3" stroke-dasharray="9 7" marker-end="url(#a)"/>
+<text x="1116" y="1450" font-size="20" text-anchor="start" fill="#1f2933">values, PNG</text>
+<rect x="882" y="1500" width="300" height="96" rx="8" fill="#fff" stroke="#39424e" stroke-width="2"/>
+<text x="1032.0" y="1543.0" font-size="22" text-anchor="middle" fill="#1f2933" font-weight="700">AI assistants</text>
+<text x="1032.0" y="1570.0" font-size="20" text-anchor="middle" fill="#1f2933">Claude, ChatGPT, Gemini</text>
+<polyline points="1182,1548 1282,1548" fill="none" stroke="#39424e" stroke-width="3" marker-end="url(#a)"/>
+<text x="1232" y="1535" font-size="20" text-anchor="middle" fill="#1f2933">sign in</text>
+<rect x="1286" y="1500" width="196" height="96" rx="8" fill="#fff" stroke="#39424e" stroke-width="2"/>
+<text x="1384.0" y="1543.0" font-size="22" text-anchor="middle" fill="#1f2933" font-weight="700">WorkOS</text>
+<text x="1384.0" y="1570.0" font-size="20" text-anchor="middle" fill="#1f2933">AuthKit (OAuth)</text>
+<polyline points="1384,1500 1384,1384" fill="none" stroke="#39424e" stroke-width="3" stroke-dasharray="9 7" marker-end="url(#a)"/>
+<text x="1400" y="1450" font-size="20" text-anchor="start" fill="#1f2933">keys</text>
+<polyline points="262,1650 322,1650" fill="none" stroke="#39424e" stroke-width="3" marker-end="url(#a)"/>
+<text x="334" y="1657" font-size="20" text-anchor="start" fill="#1f2933">request, load or write</text>
+<polyline points="572,1650 632,1650" fill="none" stroke="#39424e" stroke-width="3" stroke-dasharray="9 7" marker-end="url(#a)"/>
+<text x="644" y="1657" font-size="20" text-anchor="start" fill="#1f2933">response or context</text>
+</svg>
